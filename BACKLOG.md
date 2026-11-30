@@ -58,6 +58,40 @@ vea al abrir, los textos vacíos y el titular de la landing.
 
 ---
 
+## 📝 Anotado el 2026-11-30 — el replay de un dibujo recibido
+
+Jose quiere trabajarlo, pero más adelante. Lo acordado, para no volver a
+discutirlo desde cero:
+
+| # | Qué | Detalle |
+|---|-----|---------|
+| **R-a** | **Botones DENTRO del replay** | Copiar enlace, compartir y responder, abajo, **sin tapar el dibujo** (el lienzo se encoge un poco). Hoy no se puede: tocar en CUALQUIER sitio cierra, así que el primer toque cerraría en vez de pulsar |
+| **R-b** | **Tocar el dibujo lo REPRODUCE otra vez** | En vez de cerrar. Un toque accidental te da algo en lugar de quitarte lo que estabas viendo, y «verlo otra vez» es justo lo que uno quiere con un replay de cinco segundos. Cerrar pasa a ser la ✕ o tocar fuera |
+| **R-c** | **La firma en el replay** | La misma que la imagen y el vídeo. ⚠️ **Con el nombre de QUIEN LO MANDÓ, no el tuyo**: `dibujarFirma` usa `usuario`, que eres tú. Sin ese parámetro firmarías los dibujos de los demás con tu nombre |
+| **R-d** | **Envío privado** | Hoy `allow get: if true`: cualquiera con el enlace lo ve. Un envío privado exigiría sesión Y ser el destinatario |
+
+### R-d — lo que NO se puede prometer
+
+**No se puede impedir que alguien copie un dibujo.** Ni en web ni, del
+todo, en una app nativa. Para verlo, el dibujo tiene que llegar a su
+pantalla; en cuanto está ahí hay captura, grabación de pantalla, o un
+móvil apuntando al monitor. Quitar el botón de descargar frena al que no
+lo intenta y a nadie más.
+
+Así que la promesa es **«solo @ana puede abrir esto»**, nunca «nadie puede
+copiarlo». En algo íntimo, prometer lo segundo y que alguien descubra que
+es mentira es peor que no ofrecerlo.
+
+Lo que sí se puede, y es real: exigir ser el destinatario, que el enlace
+caduque, quitar el botón de guardar, y poner encima el nombre de quien lo
+está mirando (no lo impide, pero hace que una filtración se rastree).
+
+**Y una decisión aparte:** el enlace público de hoy (`?view=`) es el motor
+viral —es como los que no tienen cuenta descubren la app—. El envío
+privado se añade AL LADO, no lo sustituye.
+
+---
+
 ## 📝 Anotado el 2026-11-18, no arreglado todavía
 
 | # | Qué | Por qué no se hizo ahora |
