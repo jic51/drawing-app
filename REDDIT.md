@@ -105,7 +105,7 @@ productos.
 > new question.
 >
 > The replay is the whole point. Seeing *how* someone drew something — where
-> they started, where they hesitated, what they scribbled out — carries
+> they started, how fast they went, what they wiped out — carries
 > something a finished image doesn't. And the daily question means you never
 > open it to a blank page wondering what to draw.
 >
@@ -153,7 +153,7 @@ productos.
 > una pregunta nueva.
 >
 > Lo del replay es la gracia. Ver *cómo* alguien dibujó algo —por dónde
-> empezó, dónde dudó, qué borró— cuenta algo que una imagen terminada no
+> empezó, a qué velocidad fue, qué borró— cuenta algo que una imagen no
 > cuenta. Y la pregunta del día evita lo peor: abrirla y quedarte mirando un
 > lienzo en blanco sin saber qué dibujar.
 >
@@ -198,6 +198,25 @@ productos.
   todo el mundo y no lo lee nadie.
 - **No menciona monetización, ni Pro, ni planes.** En estos grupos eso
   convierte la publicación en un anuncio.
+
+---
+
+## ⚠️ Una cosa que NO es verdad, y casi se publica
+
+En un borrador puse *«ves por dónde empezó, dónde dudó, qué borró»*. Jose
+lo cuestionó y tenía razón:
+
+| Lo que decía | La verdad |
+|---|---|
+| **«qué borró»** | ✅ solo si usó el **borrador**, que sí queda grabado. ❌ si usó **deshacer**: `undo` saca los trazos del array y desaparecen sin rastro |
+| **«dónde dudó»** | ⚠️ a medias: las pausas se recortan a medio segundo, así que ves **que** paró, no cuánto. Diez segundos pensando se ven como un parpadeo |
+
+Lo que sí es verdad y sigue siendo bueno: **por dónde empezó, a qué
+velocidad fue, y qué borró con el borrador.**
+
+Parece un detalle, pero no lo es: si alguien prueba la app esperando ver
+dudas que no están, lo que aprende es que exageras. Y en un sitio donde
+pides opinión sincera, eso cuesta caro.
 
 ---
 

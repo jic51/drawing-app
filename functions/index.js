@@ -1,5 +1,11 @@
 const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { defineSecret } = require('firebase-functions/params');
+
+/* La clave de Resend. NO va en el código ni en un archivo del repo: se
+   guarda con `firebase functions:secrets:set RESEND_API_KEY` y Firebase la
+   inyecta solo en las funciones que la declaran. Así no acaba en git. */
+const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const { FieldValue } = require('firebase-admin/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
@@ -336,5 +342,150 @@ exports.avisoDiario = onSchedule(
       }
     }
     console.log('avisoDiario: ' + enviados + ' enviados, ' + fallidos + ' fallidos');
+  }
+);
+
+
+/* ══════════════════════════════════════════════════════
+   EL CORREO DE BIENVENIDA
+   ────────────────────────────────────────────────────
+   Quien se registra y no recibe nada no vuelve. Este es el único correo
+   que manda la app: no hay boletín ni «te echamos de menos».
+
+   POR QUÉ RESEND Y NO OTRO. Hace falta un servicio que firme los correos
+   con tu dominio; si no, acaban en spam o salen desde una dirección
+   personal. Resend da 3.000 al mes gratis y la verificación son tres
+   registros DNS en Cloudflare, donde ya está el dominio.
+
+   SI NO HAY CLAVE CONFIGURADA, esto NO se ejecuta y no pasa nada: la
+   cuenta se crea igual. Un correo que no sale no puede impedir que alguien
+   entre en la app.
+
+   SE MANDA UNA SOLA VEZ. Se marca en el documento del usuario antes de
+   darlo por bueno; si la función se reintenta —Firestore reintenta cuando
+   algo falla— no llega dos veces.
+   ══════════════════════════════════════════════════════ */
+const DESDE = 'SketchSend <hola@sketch-send.com>';
+const RESPONDER_A = 'hello@sketch-send.com';
+
+function textoBienvenida(nombre, es) {
+  const saludo = nombre ? ('@' + nombre) : '';
+  if (es) {
+    return {
+      asunto: 'Bienvenido a SketchSend',
+      texto: [
+        'Hola ' + saludo + ',',
+        '',
+        'Gracias por entrar. SketchSend es un mensajero donde no se puede',
+        'escribir: cada mensaje es un dibujo, y quien lo recibe te ve',
+        'dibujarlo, trazo a trazo. Al día siguiente desaparece.',
+        '',
+        'Cada día hay una pregunta nueva, la misma para todo el mundo.',
+        'La de hoy te espera aquí: https://sketch-send.com/app/',
+        '',
+        'Tres cosas que ayudan al principio:',
+        '',
+        '1. Con una sola persona ya funciona. Mándale tu enlace a alguien.',
+        '2. No tiene que quedar bien. Treinta segundos sobran.',
+        '3. Si lo instalas en la pantalla de inicio, te avisa cuando te',
+        '   llega un dibujo.',
+        '',
+        'Lo hago yo solo, así que si algo no funciona o se te ocurre algo,',
+        'responde a este correo y lo leo.',
+        '',
+        'Jose'
+      ].join('\n')
+    };
+  }
+  return {
+    asunto: 'Welcome to SketchSend',
+    texto: [
+      'Hi ' + saludo + ',',
+      '',
+      'Thanks for signing up. SketchSend is a messenger where you cannot',
+      'type: every message is a drawing, and whoever gets it watches you',
+      'draw it, stroke by stroke. The next day it is gone.',
+      '',
+      'There is a new question every day, the same one for everybody.',
+      "Today's is waiting here: https://sketch-send.com/app/",
+      '',
+      'Three things that help at the start:',
+      '',
+      '1. One person is enough. Send someone your link.',
+      '2. It does not have to look good. Thirty seconds is plenty.',
+      '3. Add it to your home screen and it will tell you when a drawing',
+      '   arrives.',
+      '',
+      'It is just me building this, so if something breaks or you think of',
+      'something, reply to this email and I will read it.',
+      '',
+      'Jose'
+    ].join('\n')
+  };
+}
+
+exports.correoBienvenida = onDocumentCreated(
+  { document: 'users/{uid}', secrets: [RESEND_API_KEY] },
+  async (event) => {
+    const clave = RESEND_API_KEY.value();
+    if (!clave) {
+      console.log('correoBienvenida: sin RESEND_API_KEY, no se manda nada');
+      return;
+    }
+
+    const datos = event.data && event.data.data();
+    if (!datos) return;
+    const correo = String(datos.email || '').trim();
+    if (!correo || correo.indexOf('@') < 1) {
+      console.log('correoBienvenida: la cuenta no tiene correo');
+      return;
+    }
+
+    const db = getFirestore();
+    const ref = db.collection('users').doc(event.params.uid);
+
+    /* La marca ANTES de mandar. Si Firestore reintenta la función —lo hace
+       cuando algo falla a mitad—, el segundo intento ve la marca y no
+       manda otro. Es preferible perder un correo a mandar dos. */
+    try {
+      const antes = await ref.get();
+      if (antes.exists && antes.data().bienvenidaEnviada) return;
+      await ref.update({ bienvenidaEnviada: true });
+    } catch (e) {
+      console.error('correoBienvenida/marca:', e.message);
+      return;
+    }
+
+    const es = String(datos.lang || '').toLowerCase().startsWith('es')
+            || String(datos.zona || '').indexOf('America/Santo_Domingo') === 0;
+    const { asunto, texto } = textoBienvenida(datos.username, es);
+
+    try {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + clave,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: DESDE,
+          to: [correo],
+          reply_to: RESPONDER_A,
+          subject: asunto,
+          text: texto
+        })
+      });
+      if (!r.ok) {
+        const cuerpo = await r.text();
+        console.error('correoBienvenida: Resend respondió', r.status, cuerpo.slice(0, 300));
+        /* Se quita la marca: si no salió, que el siguiente intento pueda. */
+        await ref.update({ bienvenidaEnviada: false }).catch(() => {});
+        return;
+      }
+      console.log('correoBienvenida: enviado a', correo.replace(/(.{2}).*(@.*)/, '$1***$2'));
+    } catch (e) {
+      console.error('correoBienvenida:', e.message);
+      await ref.update({ bienvenidaEnviada: false }).catch(() => {});
+    }
   }
 );

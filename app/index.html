@@ -3283,7 +3283,11 @@ function mostrarPantallaUsername(nombre, fotoUrl) {
         /* Ya se cuenta aquí abajo: la marca evita que se vuelva a contar
            la próxima vez que entre. */
         contadoEnStats: true,
-        zona: paisAproximado() || ''
+        zona: paisAproximado() || '',
+        /* El idioma en que está usando la app, para que el correo de
+           bienvenida salga en el suyo. Sin esto le llegaría en inglés a
+           todo el mundo. */
+        lang: lang || 'en'
       });
       /* Contadores de la landing. Van en el mismo documento que los
          dibujos enviados; cada zona horaria se cuenta una vez para poder
