@@ -713,7 +713,16 @@
     #descarga {
       position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-12px);
       background:var(--surface); border:1px solid var(--border); border-radius:14px;
-      padding:10px 16px 11px; min-width:230px; max-width:min(90vw,320px);
+      /* ANCHO FIJO, pero del tamaño de la pantalla. Jose: «el toast del
+         downloading no es fijo, se agranda y encoge según avanzan los
+         números del porcentaje; hay que hacerlo fijo pero que se adapte a
+         cada tamaño de pantalla».
+
+         Era `min-width`+`max-width`, así que la caja se ajustaba al
+         contenido entre esos dos: al pasar de «9%» a «100%» crecía. Con
+         `width` se calcula una vez contra el ancho de la pantalla y ya no
+         se mueve. */
+      padding:10px 16px 11px; width:min(90vw,320px); box-sizing:border-box;
       box-shadow:0 10px 34px rgba(0,0,0,0.38); z-index:99990;
       opacity:0; pointer-events:none; transition:opacity .22s, transform .22s;
     }
@@ -726,6 +735,9 @@
     }
     #descarga-pct {
       font-size:0.76rem; color:var(--muted); font-variant-numeric:tabular-nums; flex-shrink:0;
+      /* Sitio para «100%» desde el principio y alineado a la derecha: si
+         no, el texto de al lado da un tirón en cada decena. */
+      min-width:3.1em; text-align:right;
     }
     #descarga-pista {
       height:5px; border-radius:3px; background:var(--surface2); overflow:hidden;
@@ -4773,12 +4785,71 @@ function vigilarAmistades() {
         }
       });
 
+      _amistadesSabidas = true;
+      _amistadesFallos = 0;
       pintarCarrusel();
       if (settingsOverlay && settingsOverlay.classList.contains('activo')) {
         pintarAmigosAjustes(amigosCache);
       }
-    }, err => console.warn('Escucha de amistades:', err.message));
+    }, err => {
+      console.warn('Escucha de amistades:', err.message);
+      rehacerEscuchaAmistades(err);
+    });
 }
+
+/* CUANDO LA ESCUCHA SE CAE, HAY QUE LEVANTARLA.
+
+   Jose, con dos capturas: en Ajustes salían sus 16 amigos y debajo del
+   lienzo no salía ninguno. «Es como que la app carga de nuevo todo pero no
+   todo se recarga.»
+
+   Y era eso exactamente. Ajustes pinta la caché Y ADEMÁS relee de
+   Firestore, así que se cura solo. El carrusel dependía únicamente del
+   `onSnapshot`, y su manejador de error hacía `console.warn` y nada más:
+   nadie repintaba, nadie reintentaba, y como `_amistadesSuelta` seguía
+   puesta, `vigilarAmistades()` tampoco volvía a suscribirse. El carrusel se
+   quedaba clavado en el «no tienes amigos» que se pinta al arrancar.
+
+   Una escucha de Firestore se cae por cosas normales en un móvil: la app
+   en segundo plano un rato, la conexión que se va, el token que se renueva.
+
+   Ahora: se suelta, se vuelve a suscribir con espera creciente, y mientras
+   tanto se lee la lista a pelo para que el carrusel enseñe algo de verdad
+   en vez de mentir. */
+let _amistadesSabidas = false;
+let _amistadesFallos = 0;
+function rehacerEscuchaAmistades(err) {
+  try { if (_amistadesSuelta) _amistadesSuelta(); } catch (e) { /* ya estaba suelta */ }
+  _amistadesSuelta = null;
+
+  /* Lectura directa para no dejar el carrusel en blanco mientras tanto. */
+  if (typeof cargarAmigos === 'function') {
+    cargarAmigos().then(amigos => {
+      if (!Array.isArray(amigos)) return;
+      amigosCache = amigos;
+      _amistadesSabidas = true;
+      pintarCarrusel();
+      if (settingsOverlay && settingsOverlay.classList.contains('activo')) {
+        pintarAmigosAjustes(amigosCache);
+      }
+    }).catch(daIgual('amistades/lecturaDeReserva'));
+  }
+
+  /* Y se reintenta la escucha. Con tope, para no machacar a Firestore si
+     lo que falla es un permiso y no la red. */
+  _amistadesFallos++;
+  if (_amistadesFallos > 6) return;
+  setTimeout(() => vigilarAmistades(), Math.min(30000, 1000 * Math.pow(2, _amistadesFallos)));
+}
+
+/* Al volver a la app, comprobar que la escucha sigue viva. Es justo cuando
+   se cae: el móvil la mata mientras estás en otra aplicación. */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!usuario) return;
+  _amistadesFallos = 0;
+  if (!_amistadesSuelta) vigilarAmistades();
+});
 
 /* ══════════════════════════════════════════════════════
    SOLICITUDES DE AMISTAD
@@ -5323,7 +5394,12 @@ function pintarCarrusel() {
   carouselEl.innerHTML = '';
 
   const hayAlgo = amigosCache.length || solicitudesCache.length || enviadasCache.length;
-  if (!hayAlgo && firebaseReady) {
+  /* «Añade amigos» solo cuando se SABE que no hay ninguno. Antes se pintaba
+     nada más arrancar, antes de que llegara la primera respuesta, así que
+     si la escucha se caía ahí se quedaba — enseñándole a Jose un carrusel
+     vacío mientras Ajustes listaba sus 16 amigos. Fallar hacia «todavía no
+     sé» y no hacia «no tienes a nadie». */
+  if (!hayAlgo && firebaseReady && _amistadesSabidas) {
     const empty = document.createElement('div');
     empty.style.cssText = 'display:flex;align-items:center;gap:8px;color:var(--muted);font-size:0.8rem;padding:4px 0;';
     empty.textContent = t('no_friends');
@@ -8460,6 +8536,18 @@ function applyTheme(theme) {
     const b = document.getElementById('theme-'+v+'-btn');
     if (b) b.classList.toggle('activo', theme === v);
   });
+  /* LAS BARRAS DEL SISTEMA, DEL COLOR DE LA APP.
+
+     Jose: «¿por qué la app es morada en los extremos de arriba y abajo?»
+     Porque `<meta name="theme-color">` estaba fijo en el morado del acento,
+     y Android pinta con él la barra de estado y la de navegación. Con la
+     app en oscuro quedaban dos franjas moradas que no son de ninguna parte
+     de la interfaz.
+
+     Ahora sigue al tema, así que la app llega hasta los bordes de la
+     pantalla. */
+  const metaColor = document.querySelector('meta[name="theme-color"]');
+  if (metaColor) metaColor.setAttribute('content', esDark() ? '#0f0f13' : '#f0f0f7');
   /* Jose: «al cambiar de tema (dark/light), si ya hemos dibujado algo, el
      dibujo desaparece por un segundo y solo luego de mover algo en la app
      aparece.»
