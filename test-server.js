@@ -72,6 +72,11 @@ const RUIDO_DEL_ENTORNO = [
   /ERR_TUNNEL|ERR_BLOCKED|ERR_NAME_NOT_RESOLVED|net::ERR/i,
   /gstatic\.com|googleapis\.com|posthog\.com/i,
   /firebase is not defined/i,
+  /* El proxy de este entorno responde 403 a peticiones externas hechas
+     desde un origen 127.0.0.1. No es la app: es la caja donde corren las
+     pruebas. Estrecho a propósito —solo ese origen— para que un fallo de
+     CORS de verdad en producción siga contando. */
+  /Origin http:\/\/127\.0\.0\.1:\d+ is not allowed by Access-Control-Allow-Origin/i,
   /* WebKit se niega a registrar un service worker servido por
      http://127.0.0.1 ("due to access control checks"). En producción va
      por https y funciona; aquí no hay forma de servir https sin un

@@ -56,24 +56,51 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
     /* Interceptar la descarga para medir el video en vez de guardarlo. */
     window.__video = null;
     const origDescargar = window.descargar;
-    window.descargar = (blob, nombre) => { window.__video = { size: blob.size, type: blob.type, nombre }; };
+    window.descargar = (blob, nombre) => { window.__video = { size: blob.size, type: blob.type, nombre, blob }; };
 
     const t0 = performance.now();
     document.getElementById('vid-btn').click();
-    /* Esperar a que termine. Desde que el video va a VELOCIDAD REAL, un
-       dibujo de 30 s tarda 30 s de reloj en grabarse: la espera de 30 s que
-       había antes se quedaba corta y el video «no se generaba». */
-    for (let i = 0; i < 240 && !window.__video; i++) await new Promise(r => setTimeout(r, 250));
-    return { video: window.__video, relojMs: Math.round(performance.now() - t0) };
+    for (let i = 0; i < 400 && !window.__video; i++) await new Promise(r => setTimeout(r, 250));
+    const relojMs = Math.round(performance.now() - t0);
+    if (!window.__video) return { video: null, relojMs };
+
+    /* CUÁNTO DURA EL ARCHIVO, no cuánto tardó en hacerse.
+
+       Antes esto medía el reloj de pared: «un dibujo de 30 s tarda 30 s en
+       grabarse, luego no se aceleró». Eso valía cuando el video se GRABABA
+       en tiempo real. Desde que se calcula cuadro a cuadro, exportar es
+       bastante más rápido que el video, y medir el reloj daba por acelerado
+       un video que dura exactamente lo que tiene que durar.
+
+       Lo que importa siempre fue la duración del ARCHIVO. Se lee del propio
+       archivo con un <video>, que es lo que hará quien lo abra. */
+    const dur = await new Promise(res => {
+      const url = URL.createObjectURL(window.__video.blob);
+      const v = document.createElement('video');
+      v.muted = true; v.preload = 'metadata'; v.src = url;
+      const aca = setTimeout(() => { URL.revokeObjectURL(url); res(null); }, 15000);
+      v.onerror = () => { clearTimeout(aca); URL.revokeObjectURL(url); res(null); };
+      v.onloadedmetadata = () => { clearTimeout(aca); const d = v.duration; URL.revokeObjectURL(url); res(d); };
+    });
+    const { size, type, nombre } = window.__video;
+    return { video: { size, type, nombre }, relojMs, durVideo: dur };
   });
 
   /* La build de WebKit para Linux no trae MediaRecorder; el Safari de verdad
      sí lo tiene desde iOS 14.3, solo que con MP4 en vez de webm. Así que en
      ese motor no se puede comprobar la grabación — pero sí algo que importa
      igual: que la app lo diga en vez de quedarse colgada. */
-  const hayGrabador = await p.evaluate(() => typeof MediaRecorder !== 'undefined');
-  if (!hayGrabador) {
-    console.log('ℹ️  Este motor no trae MediaRecorder: se comprueba que la app avise bien.');
+  /* Si la app PUEDE hacer el video aquí, se comprueba el video; si no,
+     se comprueba que lo diga.
+
+     Antes esto preguntaba por `MediaRecorder` a secas. Desde que el camino
+     normal es `VideoEncoder`, hay motores sin grabador que SÍ hacen el
+     video —WebKit es uno—, y la prueba los daba por incapaces. Se pregunta
+     a la misma medida que usa el botón. */
+  const puedeVideo = await p.evaluate(() =>
+    (typeof _capVideo !== 'undefined' && _capVideo && _capVideo.puede) === true);
+  if (!puedeVideo) {
+    console.log('ℹ️  Este motor no puede hacer video: se comprueba que la app avise bien.');
     chk(!r.video, 'no se genera video, como es de esperar');
     const estado = await p.evaluate(() => ({
       avisó: (document.getElementById('toast')?.textContent || '') +
@@ -105,8 +132,15 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
        dura lo mismo que el dibujo. Eso es CORRECTO y es lo que se quería.
        Lo que se vigila es que no se acelere: que NO salga mucho más corto
        de lo que se dibujó. */
-    chk(r.relojMs > 25000, 'el video va a la VELOCIDAD REAL, no acelerado',
-        { segundosReales: (r.relojMs/1000).toFixed(1) });
+    chk(r.durVideo !== null && r.durVideo > 25,
+        'el ARCHIVO dura lo que se dibujó: no se aceleró',
+        { duraSegundos: r.durVideo === null ? 'no se pudo leer' : r.durVideo.toFixed(1) });
+
+    /* Y de paso, lo que el motor nuevo hace posible: exportar ya no cuesta
+       lo que dura el video. Un dibujo de 30 s no puede tardar 30 s. */
+    chk(r.relojMs < r.durVideo * 1000,
+        'exportar tarda MENOS que la duración del video',
+        { exportarS: (r.relojMs/1000).toFixed(1), videoS: (r.durVideo||0).toFixed(1) });
   }
 
   /* Y que el tope duro siga existiendo: sin él, dos minutos de dibujo
