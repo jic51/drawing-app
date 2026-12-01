@@ -1891,6 +1891,21 @@
           <span style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.3s;box-shadow:0 1px 3px rgba(0,0,0,0.3);" id="toggle-replay-knob"></span>
         </label>
       </div>
+      <!-- El aviso diario. Por defecto ENCENDIDO (decisión de Jose), y por
+           eso el estado vive en Firestore y no en el navegador: la función
+           del servidor tiene que poder leerlo, y tiene que seguirte si
+           cambias de aparato. -->
+      <div class="settings-row fila-caja" id="diario-toggle-row" style="cursor:pointer;">
+        <div style="background:transparent;">
+          <div class="settings-row-label" id="lbl-diario">Daily question reminder</div>
+          <div class="settings-row-sub" id="lbl-diario-sub">One notification a day when the new question is out</div>
+        </div>
+        <label style="position:relative;width:44px;height:24px;flex-shrink:0;pointer-events:none;">
+          <input type="checkbox" id="toggle-diario" checked style="display:none;">
+          <span style="position:absolute;inset:0;border-radius:12px;background:var(--border);transition:.3s;"></span>
+          <span style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.3s;box-shadow:0 1px 3px rgba(0,0,0,0.3);" id="toggle-diario-knob"></span>
+        </label>
+      </div>
       <div class="settings-row" id="review-row" style="cursor:pointer;">
         <div>
           <span class="settings-row-label enlace-accion" id="lbl-review" role="link" tabindex="0">Leave a review</span>
@@ -2083,6 +2098,8 @@ const I18N = {
     pv2_t: 'Te ven dibujarlo', pv2_d: 'Quien lo recibe no ve una imagen terminada: ve cómo lo dibujaste, trazo a trazo. Mañana desaparece.',
     pv3_t: 'Una pregunta al día', pv3_d: 'La misma para todo el mundo. Dibújala y mándasela a tu gente.',
     pv_seguir: 'Siguiente', pv_empezar: 'Empezar a dibujar', pv_saltar: 'Saltar',
+    diario_lbl: 'Aviso de la pregunta del día',
+    diario_sub: 'Un aviso al día cuando sale la pregunta nueva',
     bienv_titulo: 'Dibujo de bienvenida',
     bienv_vacio: 'Dibuja algo en el lienzo y vuelve aquí para guardarlo.',
     bienv_listo: 'Se guardará el dibujo que tienes ahora ({n} trazos).',
@@ -2287,6 +2304,8 @@ const I18N = {
     pv2_t: 'They watch you draw it', pv2_d: 'Whoever gets it does not see a finished picture: they watch it being drawn, stroke by stroke. Tomorrow it is gone.',
     pv3_t: 'A question a day', pv3_d: 'The same one for everybody. Draw it and send it to your people.',
     pv_seguir: 'Next', pv_empezar: 'Start drawing', pv_saltar: 'Skip',
+    diario_lbl: 'Daily question reminder',
+    diario_sub: 'One notification a day when the new question is out',
     bienv_titulo: 'Welcome drawing',
     bienv_vacio: 'Draw something on the canvas, then come back here to save it.',
     bienv_listo: 'It will save the drawing you have now ({n} strokes).',
@@ -2542,6 +2561,8 @@ function applyLang() {
   set('lbl-friends-section', 'friends');
   set('lbl-block-section', 'block_section');
   set('lbl-bienvenida', 'bienv_titulo');
+  set('lbl-diario', 'diario_lbl');
+  set('lbl-diario-sub', 'diario_sub');
   /* También el botón: si solo se traduce al abrir Ajustes, se queda en
      castellano con la app en inglés hasta que alguien lo abre. Lo cazó
      `test-idioma-mezclado`. */
@@ -6302,8 +6323,13 @@ function rectRedondo(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function dibujarFirma(targetCtx, w, h, animated) {
-  if (!usuario) return;
+/* `quien` es opcional: por defecto, tú. Hace falta para el enlace de
+   compartir, donde la firma es de QUIEN DIBUJÓ, no de quien mira —y quien
+   mira puede ni tener cuenta. Sin esto, firmarías los dibujos ajenos con
+   tu nombre, o no saldría firma ninguna. */
+function dibujarFirma(targetCtx, w, h, animated, quien) {
+  const nombre = quien || usuario;
+  if (!nombre) return;
   targetCtx.save();
 
   const fx = 10, fy = 10;
@@ -6315,19 +6341,22 @@ function dibujarFirma(targetCtx, w, h, animated) {
     targetCtx.fillRect(fx - 1, fy - 1, firmW + 2, firmH + 2);
   }
 
-  /* Fondo semi-transparente + shadow for contrast */
-  if (!esDark()) {
-    targetCtx.shadowColor = 'rgba(0,0,0,0.15)';
-    targetCtx.shadowBlur = 8;
-    targetCtx.shadowOffsetX = 0;
-    targetCtx.shadowOffsetY = 2;
-  }
-  targetCtx.fillStyle = esDark() ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.85)';
-  targetCtx.beginPath();
-  rectRedondo(targetCtx, fx, fy, firmW, firmH, 8);
-  targetCtx.fill();
-  targetCtx.shadowColor = 'transparent';
-  targetCtx.shadowBlur = 0;
+  /* SIN CAJA. Jose: «el logo debe no molestar a la vista pero darse a
+     notar», tomando los vídeos de TikTok como referencia.
+
+     Lo que molestaba no era el tamaño: era la caja blanca opaca. TikTok no
+     pone caja —solo el texto con una sombra que lo despega del fondo—, y
+     por eso su marca se ve en cualquier vídeo sin taparlo.
+
+     Aquí se hace igual: una sombra del color CONTRARIO al fondo. Sobre
+     oscuro, un halo claro; sobre claro, una sombra oscura. Así se lee
+     encima de un dibujo de cualquier color sin tener que recortarle un
+     trozo al dibujo. */
+  const halo = esDark() ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.75)';
+  targetCtx.shadowColor = halo;
+  targetCtx.shadowBlur = 6;
+  targetCtx.shadowOffsetX = 0;
+  targetCtx.shadowOffsetY = 1;
 
   /* ══ LOGO RAINBOW con emoji coloreado + DPR nítido ══ */
   const logoText = 'SketchSend ✏️';
@@ -6380,7 +6409,8 @@ function dibujarFirma(targetCtx, w, h, animated) {
   tmpX.fillStyle = grad;
   tmpX.fillRect(0, 0, firmW, 22);
 
-  /* Paso 3: copiar al canvas principal (drawImage escala automáticamente) */
+  /* Paso 3: copiar al canvas principal. El halo sigue puesto, así que el
+     logo arcoíris se despega del dibujo que tenga debajo. */
   targetCtx.drawImage(tmpC, fx, fy, firmW, 22);
 
   /* ══ LÍNEA 2: Avatar circular + nombre ══ */
@@ -6388,7 +6418,7 @@ function dibujarFirma(targetCtx, w, h, animated) {
   const avX = fx + 10;
   const avY = fy + 24;
 
-  const ini = usuario.trim().split(' ').map(n=>n[0]||'').slice(0,2).join('').toUpperCase();
+  const ini = identidad(nombre).nombre.trim().split(' ').map(n=>n[0]||'').slice(0,2).join('').toUpperCase();
   const cols = ['#7c3aed','#6366f1','#8b5cf6','#a855f7','#d946ef','#ec4899','#06b6d4','#10b981'];
   const ci = (ini.charCodeAt(0)||0) % cols.length;
   const avGrad = targetCtx.createLinearGradient(avX, avY, avX + avSize, avY + avSize);
@@ -6403,14 +6433,15 @@ function dibujarFirma(targetCtx, w, h, animated) {
   targetCtx.textAlign = 'center'; targetCtx.textBaseline = 'middle';
   targetCtx.fillText(ini, avX + avSize/2, avY + avSize/2 + 1);
 
-  const nameColor = esDark() ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.45)';
-  targetCtx.fillStyle = nameColor;
-  targetCtx.font = '500 10px DM Sans, sans-serif';
+  /* Más contraste que antes: sin caja detrás, un gris al 45% no se lee
+     sobre un dibujo de colores. */
+  targetCtx.fillStyle = esDark() ? 'rgba(255,255,255,0.92)' : 'rgba(0,0,0,0.8)';
+  targetCtx.font = '600 10px DM Sans, sans-serif';
   targetCtx.textAlign = 'left'; targetCtx.textBaseline = 'middle';
   /* Por `etiquetaDe` y no a pelo: la firma es lo único que un desconocido
      ve de ti cuando le llega el video, así que tiene que decir el mismo
      «@jose» que dice la app en todas partes. */
-  targetCtx.fillText(etiquetaDe(usuario), avX + avSize + 6, avY + avSize/2 + 1);
+  targetCtx.fillText(etiquetaDe(nombre), avX + avSize + 6, avY + avSize/2 + 1);
 
   targetCtx.restore();
 }
@@ -6513,9 +6544,13 @@ const VIDEO_TOPE_MS = 60000;     /* un minuto: a partir de ahí, nadie mira */
 const VIDEO_COLA_MS = 1300;      /* el dibujo terminado se queda quieto */
 const VIDEO_PASO_MAX = 50;       /* ms de dibujo que puede avanzar un cuadro */
 const VIDEO_MARGEN = 48;         /* para que nada quede pegado al borde */
-/* La firma mide 190px de ancho; a 3,2 ocupa ~608 de los 1080 del cuadro:
-   se lee en un teléfono sin comerse el dibujo. */
-const VIDEO_FIRMA_ESCALA = 3.2;
+/* La firma mide 190px de ancho. A 3,2 ocupaba 608 de los 1080 del cuadro
+   —el 56%— y dominaba la imagen. Mirando los tres tamaños uno al lado del
+   otro, 1,8 es el punto: 342px, el 32% del ancho. Se nota y no estorba.
+
+   De referencia: la marca de TikTok ronda el 16-18%, pero la suya es una
+   línea de texto suelta; esta lleva dos líneas y un avatar. */
+const VIDEO_FIRMA_ESCALA = 1.8;
 /* Sin franja. La marca va ENCIMA del dibujo, abajo a la izquierda, como
    hacen las redes. Una franja opaca partía el cuadro en dos y le robaba
    el 10% del alto al dibujo solo para poner dos líneas de texto.
@@ -6568,8 +6603,8 @@ const ARCOIRIS = ['#ff0000','#ff7f00','#ffff00','#00ff00','#0000ff','#9400d3','#
    un arcoíris que se desplaza. */
 const VIDEO_FIRMA_FASES = 24;
 
-function prepararFirmaVideo(escala) {
-  if (!usuario) return null;
+function prepararFirmaVideo(escala, quien) {
+  if (!(quien || usuario)) return null;
   const W = 190, H = 60;
   const anchoFinal = Math.round(W * escala), altoFinal = Math.round(H * escala);
   const fotos = [];
@@ -6587,7 +6622,7 @@ function prepararFirmaVideo(escala) {
       /* Se dibuja directamente al tamaño final: así el pegado de cada
          cuadro no tiene que escalar nada. */
       oc.scale(escala, escala);
-      dibujarFirma(oc, W, H, false);
+      dibujarFirma(oc, W, H, false, quien);
       fotos.push(off);
     }
   } finally {
@@ -7467,6 +7502,7 @@ function pintarAmigosAjustes(amigos) {
 function abrirSettings() {
   pintarBloqueados();
   pintarCajaBienvenida();
+  cargarDiario();
   /* Actualizar datos del perfil */
   document.getElementById('settings-avatar').src = genAvatar(usuario || '?');
   /* Cuentas creadas antes de que el @usuario fuera obligatorio pueden no
@@ -8019,6 +8055,61 @@ replayToggle.addEventListener('change', () => {
 });
 document.getElementById('replay-toggle-row').addEventListener('click', () => { replayToggle.checked = !replayToggle.checked; replayToggle.dispatchEvent(new Event('change')); });
 
+/* ── El aviso diario ──
+   Se guarda en Firestore y no en el navegador, al revés que el de replay:
+   quien manda el aviso es el servidor, así que tiene que poder leerlo. Y
+   así te sigue si entras desde otro aparato.
+
+   Ausente = encendido. Las cuentas de antes de que esto existiera no
+   tienen el campo, y poner por defecto «apagado» las dejaría a todas sin
+   aviso sin que nadie lo hubiera pedido. */
+const diarioToggle = document.getElementById('toggle-diario');
+const diarioKnob = document.getElementById('toggle-diario-knob');
+let _diarioOn = true;
+
+function syncDiarioToggle() {
+  if (!diarioToggle || !diarioKnob) return;
+  diarioToggle.checked = _diarioOn;
+  diarioKnob.style.transform = _diarioOn ? 'translateX(20px)' : 'none';
+  const barrita = diarioKnob.previousElementSibling;
+  if (barrita) barrita.style.background = _diarioOn ? 'var(--accent)' : 'var(--border)';
+}
+
+async function cargarDiario() {
+  const { db, auth, listo } = contextoFirebase();
+  if (!listo || !auth?.currentUser) return;
+  try {
+    const d = await db.collection('users').doc(auth.currentUser.uid).get();
+    _diarioOn = d.exists ? (d.data().avisoDiario !== false) : true;
+  } catch (e) { daIgual('cargarDiario')(e); }
+  syncDiarioToggle();
+}
+
+if (diarioToggle) {
+  diarioToggle.addEventListener('change', async () => {
+    _diarioOn = diarioToggle.checked;
+    syncDiarioToggle();
+    const { db, auth, listo } = contextoFirebase();
+    if (!listo || !auth?.currentUser) return;
+    try {
+      await db.collection('users').doc(auth.currentUser.uid)
+        .update({ avisoDiario: _diarioOn });
+    } catch (e) {
+      fallo('avisoDiario', e);
+      /* Si no se pudo guardar, el interruptor vuelve a donde estaba: que
+         se quede encendido en pantalla y apagado en el servidor sería
+         mentir sobre lo que va a pasar mañana. */
+      _diarioOn = !_diarioOn;
+      syncDiarioToggle();
+    }
+  });
+  document.getElementById('diario-toggle-row').addEventListener('click', () => {
+    diarioToggle.checked = !diarioToggle.checked;
+    diarioToggle.dispatchEvent(new Event('change'));
+  });
+}
+syncDiarioToggle();
+
 settingsLogout.addEventListener('click', () => {
   cerrarSettings();
   doLogout();
@@ -8226,48 +8317,81 @@ if ('serviceWorker' in navigator) {
       let active = true;
       const timers = [];
 
+      /* EL REPLAY DEL ENLACE DE COMPARTIR.
+
+         Reescrito el 2026-11-30 por dos motivos.
+
+         1. Tenía SU PROPIA copia de la compresión de pausas y del encuadre,
+            escritas a mano aquí dentro. O sea que el mismo dibujo podía
+            verse distinto por el enlace que dentro de la app. Ahora usa
+            `comprimirGaps` y `encuadrar`, los mismos del vídeo.
+
+         2. Jose: «debe haber una similitud entre los dos» —el enlace y la
+            descarga—. Ahora lleva la MISMA firma que el vídeo, así que una
+            captura de pantalla de esto se parece al vídeo que se descarga.
+            Con el nombre de QUIEN DIBUJÓ, que puede no ser quien mira.
+
+         Y de paso se pinta como el vídeo: una capa que se conserva con los
+         trazos y, encima, la firma. Antes cada trazo era un setTimeout
+         suelto; con seis mil trazos eran seis mil temporizadores. */
+      let rafFirma = 0;
       function loop(strokes) {
         if (!active) return;
         const cssW = parseFloat(canvasEl.style.width), cssH = parseFloat(canvasEl.style.height);
-        ctx.clearRect(0,0,cssW,cssH);
-        /* Fondo */
-        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg').trim() || '#12121a';
-        ctx.fillRect(0,0,cssW,cssH);
 
         const segs = strokes.filter(s => s.tipo === 'seg' && s.t !== undefined);
         if (!segs.length) return;
 
         const meta = strokes.find(s => s.tipo === 'inicio' && s.origW);
-        const origW = meta ? meta.origW : cssW;
-        const origH = meta ? meta.origH : cssH;
-        const sc = Math.min(cssW/origW, cssH/origH);
-        const ox = (cssW - origW*sc)/2;
-        const oy = (cssH - origH*sc)/2;
+        const comp = comprimirGaps(segs, GAP_REPLAY);
+        const { scale: sc, ox, oy } = encuadrar(
+          comp, meta ? meta.origW : cssW, meta ? meta.origH : cssH, cssW, cssH, 0);
 
-        /* Comprimir gaps (inline) */
-        const MAX_GAP = 500;
-        let tAcc = 0, tPrev = segs[0].t;
-        const compressed = segs.map(s => {
-          tAcc += Math.min(s.t - tPrev, MAX_GAP); tPrev = s.t;
-          return {...s, tRel: tAcc};
-        });
-        const dur = compressed[compressed.length-1].tRel;
+        const fondo = getComputedStyle(document.documentElement)
+          .getPropertyValue('--canvas-bg').trim() || '#12121a';
 
-        compressed.forEach(seg => {
-          const t = setTimeout(() => {
-            if (!active) return;
-            ctx.beginPath();
-            ctx.moveTo(ox + seg.de.x*sc, oy + seg.de.y*sc);
-            ctx.strokeStyle = seg.color;
-            ctx.lineWidth   = seg.gw*sc;
-            ctx.lineTo(ox + seg.a.x*sc, oy + seg.a.y*sc);
-            ctx.stroke();
-          }, seg.tRel);
-          timers.push(t);
-        });
+        /* La capa de trazos: se pinta una vez cada uno y no se borra. */
+        const capa = document.createElement('canvas');
+        capa.width = Math.round(cssW * devicePixelRatio);
+        capa.height = Math.round(cssH * devicePixelRatio);
+        const cc = capa.getContext('2d');
+        cc.scale(devicePixelRatio, devicePixelRatio);
+        cc.lineCap = 'round'; cc.lineJoin = 'round';
 
-        const lt = setTimeout(() => loop(strokes), dur + 1500);
-        timers.push(lt);
+        /* La firma, a un tamaño proporcional al lienzo: el mismo 32% de
+           ancho que en el vídeo, para que se vean igual. */
+        const escFirma = Math.max(0.7, (cssW * 0.32) / 190);
+        const firmas = prepararFirmaVideo(escFirma, senderName);
+
+        const dur = comp[comp.length - 1].tRel;
+        let siguiente = 0, t0 = 0;
+
+        function cuadro(ahora) {
+          if (!active) return;
+          if (!t0) t0 = ahora;
+          const transcurrido = ahora - t0;
+
+          while (siguiente < comp.length && comp[siguiente].tRel <= transcurrido) {
+            const sg = comp[siguiente];
+            cc.beginPath();
+            cc.moveTo(ox + sg.de.x * sc, oy + sg.de.y * sc);
+            cc.lineTo(ox + sg.a.x * sc, oy + sg.a.y * sc);
+            cc.strokeStyle = sg.color;
+            cc.lineWidth = sg.gw * sc;
+            cc.stroke();
+            siguiente++;
+          }
+
+          ctx.fillStyle = fondo;
+          ctx.fillRect(0, 0, cssW, cssH);
+          ctx.drawImage(capa, 0, 0, cssW, cssH);
+          if (firmas) pintarFirmaVideo(ctx, firmas, ahora);
+
+          if (transcurrido > dur + 1500) { loop(strokes); return; }
+          rafFirma = requestAnimationFrame(cuadro);
+        }
+        cancelAnimationFrame(rafFirma);
+        rafFirma = requestAnimationFrame(cuadro);
       }
 
       loop(d.strokes || []);

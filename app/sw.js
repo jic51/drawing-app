@@ -83,7 +83,15 @@ self.addEventListener('push', e => {
      de "te envió un dibujo", el contador diría "te envió 3 dibujos" cuando
      en realidad son dos envíos y un visto. */
   const esVisto = (extra && extra.tipo) === 'visto';
-  const tag = esVisto ? 'ss-visto-' + (quien || '') : (quien ? 'ss-de-' + quien : 'ss-sketch');
+  /* El aviso diario («hay pregunta nueva») lleva su propia etiqueta y NO
+     cuenta como dibujo: si compartiera la de los envíos, el numerito del
+     icono diría que tienes un dibujo sin leer cuando no tienes ninguno.
+     Y con etiqueta fija, el de mañana sustituye al de hoy en vez de
+     apilarse: nadie quiere siete recordatorios acumulados. */
+  const esDiario = (extra && extra.tipo) === 'diario';
+  const tag = esDiario ? 'ss-diario'
+            : esVisto ? 'ss-visto-' + (quien || '')
+            : (quien ? 'ss-de-' + quien : 'ss-sketch');
 
   e.waitUntil((async () => {
     const previas = await self.registration.getNotifications({ tag });
@@ -126,13 +134,18 @@ self.addEventListener('push', e => {
        vuelve a la cuenta de antes en vez de quedarse sin numerito. */
     try {
       if (self.navigator.setAppBadge) {
-        let total = parseInt((extra && extra.pendientes) || '', 10);
-        if (!(total >= 0)) {
-          const todas = await self.registration.getNotifications();
-          total = todas.reduce((t, p) => t + ((p.data && p.data.cuantos) || 1), 0);
+        /* El aviso diario no cambia cuántos dibujos tienes sin leer. */
+        let total = esDiario ? NaN : parseInt((extra && extra.pendientes) || '', 10);
+        if (esDiario) {
+          /* nada: el numerito se queda como estaba */
+        } else {
+          if (!(total >= 0)) {
+            const todas = await self.registration.getNotifications();
+            total = todas.reduce((t, p) => t + ((p.data && p.data.cuantos) || 1), 0);
+          }
+          if (total > 0) await self.navigator.setAppBadge(total);
+          else await self.navigator.clearAppBadge();
         }
-        if (total > 0) await self.navigator.setAppBadge(total);
-        else await self.navigator.clearAppBadge();
       }
     } catch (_) { /* el navegador no lo admite: no es un fallo */ }
   })());

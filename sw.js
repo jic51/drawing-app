@@ -79,7 +79,18 @@ self.addEventListener('push', e => {
   /* Una etiqueta por remitente. Con una fija, cada aviso borraba el
      anterior y solo se veía el último. Así cada persona tiene el suyo, y
      varios dibujos de la misma se juntan en uno que lleva la cuenta. */
-  const tag = quien ? 'ss-de-' + quien : 'ss-sketch';
+  /* ⚠️ ESTE ARCHIVO Y `app/sw.js` SE HABÍAN SEPARADO.
+     Este sirve a la landing y aquél a la app, y los avisos llegan a la
+     app — por eso el de aquí se quedó atrás y no tenía ni lo de «vieron
+     tu dibujo». Son dos copias del mismo archivo, que es justo lo que
+     llevamos toda la sesión quitando de en medio. Anotado para unificarlos
+     en uno (SW1 en el backlog); mientras tanto, se mantienen iguales a
+     mano. */
+  const esVisto  = (extra && extra.tipo) === 'visto';
+  const esDiario = (extra && extra.tipo) === 'diario';
+  const tag = esDiario ? 'ss-diario'
+            : esVisto ? 'ss-visto-' + (quien || '')
+            : (quien ? 'ss-de-' + quien : 'ss-sketch');
 
   e.waitUntil((async () => {
     const previas = await self.registration.getNotifications({ tag });
@@ -88,7 +99,7 @@ self.addEventListener('push', e => {
     const es = (self.navigator.language || '').toLowerCase().startsWith('es');
     let title = notification.title || 'SketchSend';
     let body  = notification.body || 'Tienes un nuevo dibujo ✏️';
-    if (n > 1 && quien) {
+    if (n > 1 && quien && !esVisto && !esDiario) {
       title = es ? `${quien} te envió ${n} dibujos ✏️`
                  : `${quien} sent you ${n} drawings ✏️`;
       body  = es ? 'Tócalos para verlos antes de que desaparezcan'

@@ -58,6 +58,46 @@ vea al abrir, los textos vacíos y el titular de la landing.
 
 ---
 
+## 📝 Anotado el 2026-11-30 — el borrador
+
+Pedido por Jose:
+
+> **El borrador debe poder agrandarse o achicarse con el grosor del lápiz,
+> pero NO debe cambiar por la velocidad, la presión ni el ángulo.**
+
+Y tiene razón en separarlo. Un pincel que adelgaza al ir rápido es
+expresivo; un borrador que adelgaza al ir rápido es **un borrador que no
+borra lo que apuntaste**. Borrar no es dibujar: es una operación que
+quieres que haga exactamente lo mismo cada vez.
+
+Hoy `grosor()` se aplica igual a los dos. Lo que hay que hacer es que
+cuando `herramienta === 'borrador'` devuelva `tamBase` y nada más: ni
+velocidad, ni presión, ni inclinación. El control del tamaño sigue siendo
+el mismo deslizador.
+
+**Un detalle que conviene mirar al hacerlo:** el borrador pinta con el
+color del fondo, así que un borrador más gordo que el pincel deja un
+rastro visible del tamaño del borrador. Con fondo liso no se nota; si
+algún día hay fondos con textura, sí.
+
+---
+
+## 📝 Anotado el 2026-11-30 — unificar los dos service workers (SW1)
+
+`sw.js` (la landing) y `app/sw.js` (la app) son dos copias del mismo
+archivo que **se habían separado**: el de la raíz se quedó sin lo de
+«vieron tu dibujo» porque los avisos llegan a la app y nadie miró el otro.
+
+Es el mismo fallo que ya tuvimos cuatro veces. El 30 de noviembre se
+igualaron a mano, que es un parche. Lo correcto es un solo archivo que los
+dos registren.
+
+**Ojo al hacerlo:** el ámbito de un service worker depende de dónde está
+el archivo. Uno en la raíz puede servir a `/app/`, pero al revés no. Así
+que el que sobrevive es el de la raíz.
+
+---
+
 ## 📝 Anotado el 2026-11-30 — el replay de un dibujo recibido
 
 Jose quiere trabajarlo, pero más adelante. Lo acordado, para no volver a

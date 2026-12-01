@@ -177,12 +177,29 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
      cuándo rotar. Copiarlo borraba el avance y el carrusel se clavaba. */
   const ordenAntesDeClics = await p.evaluate(() =>
     [...document.querySelectorAll('#gallery-grid > *')].map(c => c.dataset.marca).join(','));
-  for (let i = 0; i < 8; i++) {
+  /* Se ESPERA a que rote, en vez de esperar un rato fijo y mirar.
+
+     Con un rato fijo, esta prueba fallaba sola cuando la máquina estaba
+     ocupada: el carrusel avanza con requestAnimationFrame, y si la CPU va
+     cargada no da tiempo a rotar en los 4,8 s que se esperaban. Falló una
+     vez justo después de instalar un navegador, y pasó tres veces seguidas
+     al ejecutarla sola.
+
+     Una prueba que falla sola es peor que no tenerla: enseña a mirar el
+     rojo y encogerse de hombros. Ahora se clica cada 600 ms hasta 20 s y
+     se corta en cuanto rota. Lo que se comprueba sigue siendo lo mismo
+     —que los clics no lo paran—, pero ya no depende de lo rápida que vaya
+     la máquina ese día. */
+  const leerOrden = () => p.evaluate(() =>
+    [...document.querySelectorAll('#gallery-grid > *')].map(c => c.dataset.marca).join(','));
+
+  let ordenTrasClics = ordenAntesDeClics;
+  const limite = Date.now() + 20000;
+  while (Date.now() < limite && ordenTrasClics === ordenAntesDeClics) {
     await p.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
     await p.waitForTimeout(600);
+    ordenTrasClics = await leerOrden();
   }
-  const ordenTrasClics = await p.evaluate(() =>
-    [...document.querySelectorAll('#gallery-grid > *')].map(c => c.dataset.marca).join(','));
   chk(ordenAntesDeClics !== ordenTrasClics,
       'sigue girando aunque se clique por toda la página',
       { antes: ordenAntesDeClics, despues: ordenTrasClics });

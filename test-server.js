@@ -72,6 +72,13 @@ const RUIDO_DEL_ENTORNO = [
   /ERR_TUNNEL|ERR_BLOCKED|ERR_NAME_NOT_RESOLVED|net::ERR/i,
   /gstatic\.com|googleapis\.com|posthog\.com/i,
   /firebase is not defined/i,
+  /* WebKit se niega a registrar un service worker servido por
+     http://127.0.0.1 ("due to access control checks"). En producción va
+     por https y funciona; aquí no hay forma de servir https sin un
+     certificado de confianza. El patrón es ESTRECHO a propósito —solo el
+     registro del sw sobre 127.0.0.1— para que un fallo de verdad dentro
+     del service worker siga contando. */
+  /sw\.js due to access control checks/i,
 ];
 function erroresDeLaApp(lista) {
   return (lista || []).filter(m => !RUIDO_DEL_ENTORNO.some(re => re.test(String(m))));

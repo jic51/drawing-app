@@ -1,4 +1,5 @@
 const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { FieldValue } = require('firebase-admin/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
@@ -265,3 +266,75 @@ async function mandarBienvenida(db, creador, nuevo, datosCreador) {
     console.error('mandarBienvenida:', e.message);
   }
 }
+
+
+/* ══════════════════════════════════════════════════════
+   EL AVISO DIARIO — «hay pregunta nueva»
+   ────────────────────────────────────────────────────
+   Es lo que convierte «una app bonita» en «una app a la que vuelves».
+   Sin esto, la pregunta del día solo la ve quien ya se acordó de entrar,
+   que son justamente los que no necesitan recordatorio.
+
+   LA HORA. La pregunta cambia a medianoche en RD (UTC-4). Avisar a esa
+   hora sería despertar a la gente, así que sale a las 9 de la mañana de
+   RD = 13:00 UTC. Es la misma hora para todo el planeta, igual que la
+   pregunta: quien esté en otro huso lo recibirá a otra hora local, pero
+   todos hablan de la misma pregunta, que es lo que importa.
+
+   NO DICE CUÁL ES LA PREGUNTA, y es a propósito, por dos motivos:
+
+     1. Si la dijera, habría que copiar las 60 preguntas aquí dentro —las
+        funciones se despliegan solas, sin el resto del repo— y tendríamos
+        otra vez dos listas que acabarían diciendo cosas distintas. Es el
+        fallo que ya tuvimos cuatro veces.
+     2. Y aunque se pudiera: contar la pregunta en el aviso le quita el
+        motivo de abrir. La curiosidad es el motivo.
+
+   POR DEFECTO ESTÁ ENCENDIDO (decisión de Jose). Quien lo apague en
+   Ajustes pone `avisoDiario: false` y aquí se le salta. Ausente = sí.
+   ══════════════════════════════════════════════════════ */
+exports.avisoDiario = onSchedule(
+  { schedule: '0 13 * * *', timeZone: 'Etc/UTC', region: 'us-central1' },
+  async () => {
+    const db = getFirestore();
+
+    /* Solo quien tiene token: sin él no hay a dónde mandarlo. No se puede
+       filtrar por `avisoDiario` en la consulta porque el campo no existe
+       en las cuentas de antes, y un `where` las dejaría todas fuera. */
+    const snap = await db.collection('users').where('fcmToken', '!=', null).get();
+
+    const tokens = [];
+    snap.forEach(d => {
+      const u = d.data();
+      if (u.avisoDiario === false) return;      /* lo apagó a propósito */
+      if (typeof u.fcmToken === 'string' && u.fcmToken.length > 20) tokens.push(u.fcmToken);
+    });
+
+    if (!tokens.length) { console.log('avisoDiario: nadie a quien avisar'); return; }
+
+    /* `sendEachForMulticast` admite 500 por tanda. Con 17 usuarios sobra,
+       pero el día que no sobre no quiero que falle en silencio. */
+    const TANDA = 500;
+    let enviados = 0, fallidos = 0;
+    for (let i = 0; i < tokens.length; i += TANDA) {
+      const lote = tokens.slice(i, i + TANDA);
+      try {
+        const r = await getMessaging().sendEachForMulticast({
+          tokens: lote,
+          data: {
+            title: 'Hay pregunta nueva ✏️',
+            body: '¿Qué dibujas hoy?',
+            tipo: 'diario'
+          },
+          webpush: { fcmOptions: { link: 'https://sketch-send.com/app/' } }
+        });
+        enviados += r.successCount;
+        fallidos += r.failureCount;
+      } catch (e) {
+        console.error('avisoDiario lote:', e.message);
+        fallidos += lote.length;
+      }
+    }
+    console.log('avisoDiario: ' + enviados + ' enviados, ' + fallidos + ' fallidos');
+  }
+);
