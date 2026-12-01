@@ -1,6 +1,6 @@
 # SketchSend — qué es, qué hace, y en qué punto está
 
-> Última revisión: **2026-11-30**
+> Última revisión: **2026-12-01**
 >
 > Este documento es el mapa del producto: qué queremos que sea, qué hace
 > cada pieza, qué está hecho, qué está a medias y qué falta.
@@ -101,9 +101,12 @@ Si se tocan, es otro producto:
 |---|---|---|
 | **Enlace `?view=`** | Cualquiera lo abre sin cuenta. **Es el motor viral** | ✅ |
 | **Imagen .png** | Con la firma: logo arcoíris, avatar y @usuario | ✅ |
-| **Vídeo 1080×1920** | A tu velocidad real; solo se acortan las pausas. MP4, que lo reproduce todo | ✅ |
+| **Vídeo 1080×1920** | A tu velocidad real; solo se acortan las pausas. MP4 | ✅ |
+| **El vídeo se calcula, no se graba** | Cada cuadro se codifica con su marca de tiempo puesta por nosotros (`VideoEncoder`), y el MP4 se escribe a mano. Un atasco del navegador ya no puede entrar en el archivo | ✅ |
+| **Bucle sin corte** | La duración lleva ciclos enteros del logo, así que al repetirse en TikTok el arcoíris no salta | ✅ |
 | **Barra de descarga** | Con porcentaje real; se queda hasta terminar y acaba en verde | ✅ |
 | **Una sola firma** | La misma función para imagen y vídeo: no pueden divergir | ✅ |
+| **El fondo es del dibujo** | Se congela con el primer trazo. El lienzo, el .png, el vídeo y el enlace usan el mismo: un dibujo se ve como se dibujó, lo mire quien lo mire | ✅ |
 
 ### 5.6 La cuenta
 
@@ -126,8 +129,8 @@ correo. ✅
 
 | Pieza | Qué hace |
 |---|---|
-| **27 pruebas automáticas** | En Chromium **y** WebKit. Cazan regresiones que a ojo no se ven: saltos del vídeo, textos a medio traducir, el grosor con lápiz |
-| **3 funciones de servidor** | Avisar de un dibujo, avisar de «lo vieron», y emparejar cada cuenta nueva con @jose |
+| **28 pruebas automáticas** | En Chromium **y** WebKit. Cazan regresiones que a ojo no se ven: saltos del vídeo, textos a medio traducir, el grosor con lápiz. La del vídeo exporta un archivo de verdad y lo mide con `ffprobe` |
+| **5 funciones de servidor** | Avisar de un dibujo, avisar de «lo vieron», emparejar cada cuenta nueva con @jose, el aviso diario y el correo de bienvenida |
 | **Reglas de Firestore** | 12 colecciones. Lo privado es privado: comprobado en vivo sin sesión |
 | **Archivos compartidos** | `retos.js` y `frase.js`: lo que tiene que verse igual en dos sitios **se comparte, no se copia** |
 | **Registro de errores** | `_errors`, escribible sin sesión porque medio fallo interesante pasa antes de entrar |
@@ -208,7 +211,7 @@ Normas que salieron de equivocarse, no de un manual:
 |---|---|
 | Usuarios | ~17 |
 | Dibujos enviados en total | 301 |
-| Pruebas automáticas | 27, en dos motores |
-| Líneas de la app | ~8.300 (un solo archivo, a propósito) |
+| Pruebas automáticas | 28, en dos motores |
+| Líneas de la app | ~8.700 (un solo archivo, a propósito) |
 | Coste de Firebase | 0 € — el plan gratuito sobra de lejos |
 | Dominio | `sketch-send.com`, con `www` |

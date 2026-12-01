@@ -2531,8 +2531,10 @@ function applyLang() {
      desde que se prefiere MP4 estaba mintiendo. */
   const vb = q('vid-btn');
   if (vb) {
-    const fv = (typeof formatoVideo === 'function') ? formatoVideo() : null;
-    vb.textContent = t('save_video') + (fv ? ' (.' + fv.ext.toUpperCase() + ')' : '');
+    /* De `_capVideo` y no de `formatoVideo()`: con WebCodecs el archivo es
+       .mp4 aunque el grabador solo supiera hacer webm. */
+    const ext = (typeof _capVideo !== 'undefined' && _capVideo) ? _capVideo.ext : null;
+    vb.textContent = t('save_video') + (ext ? ' (.' + ext.toUpperCase() + ')' : '');
   }
   set('sks-btn', 'save_sks');
   set('gal-btn', 'save_gallery');
@@ -2804,10 +2806,48 @@ const modoOscuro = window.matchMedia('(prefers-color-scheme: dark)');
 function esDark() { const t = document.documentElement.getAttribute('data-theme'); return t === 'dark' || (t !== 'light' && modoOscuro.matches); }
 const canvasBg = () => esDark() ? '#12121a' : '#ffffff';
 
-function fondoCanvas(targetCtx, w, h) {
+/* EL FONDO ES PARTE DEL DIBUJO, NO DEL TEMA.
+
+   Jose: «los videos salen según el tema que tiene la app, ¿eso está bien?
+   ¿o debemos estandarizarlo? ¿qué pasa si las personas no quieren el video
+   con el tema oscuro pero sí la app con ese tema?»
+
+   La respuesta no es ninguna de las dos, y no es una cuestión de gusto:
+
+   EL BORRADOR NO BORRA. Pinta del color del fondo (`color = canvasBg()`
+   más abajo), y ese color queda GUARDADO dentro del trazo. Un dibujo hecho
+   en oscuro y pintado sobre blanco saca los borrados como rayas negras
+   atravesándolo. Y al revés, los trazos claros desaparecen.
+
+   Así que estandarizar el video a un tema fijo rompería la mitad de los
+   dibujos, y seguir el tema de quien mira rompe los que no coinciden —eso
+   ya pasaba en el enlace `?view=`: si Ana dibuja en oscuro y tú abres su
+   enlace en claro, veías sus borrados como rayones negros.
+
+   Lo correcto es el tercer camino: el fondo se congela con el PRIMER trazo
+   y de ahí manda él. El lienzo, el .png, el video, el replay y el enlace
+   usan el mismo. Un dibujo se ve como se dibujó, lo mire quien lo mire y
+   con el tema que tenga puesto.
+
+   Eso también contesta la pregunta: tema oscuro en la app y video claro se
+   puede, pero dibujando en claro, no cambiando el tema después. Cambiar el
+   fondo de un dibujo ya hecho no es un ajuste, es repintarlo.
+
+   Los dibujos de antes de esto no traen `fondo`; para esos se sigue usando
+   el tema de quien mira, que es exactamente lo que hacían ya. */
+function fondoDelDibujo(arr) {
+  if (arr) for (const e of arr) if (e.tipo === 'inicio' && e.fondo) return e.fondo;
+  return canvasBg();
+}
+
+/* `color` es opcional. Sin él usa el fondo de TU dibujo, que es lo que
+   quieren el lienzo y tu propio replay. Con él se pinta el fondo de otro
+   dibujo: hace falta en el replay de la bandeja, donde los trazos son de
+   quien te escribió y su fondo es el suyo, no el tuyo. */
+function fondoCanvas(targetCtx, w, h, color) {
   targetCtx.save();
   targetCtx.globalCompositeOperation = 'destination-over';
-  targetCtx.fillStyle = canvasBg();
+  targetCtx.fillStyle = color || fondoDelDibujo(trazos);
   targetCtx.fillRect(0, 0, w, h);
   targetCtx.restore();
 }
@@ -3969,8 +4009,12 @@ function abrirTramo(x, y) {
   currentStrokeId++;
   lastDrawTime = 0;                 /* la velocidad se mide desde cero */
   ultimo = { x, y };
+  /* `fondo` viaja con el dibujo: ver `fondoDelDibujo`. Son 18 bytes por
+     tramo contra el millón que da Firestore, y es lo que hace que el video
+     y el enlace no dependan del tema de quien mire. */
   trazos.push({ tipo:'inicio', x, y, h:herramienta, sid:currentStrokeId, t:Date.now(),
-                origW: Math.round(cv.width/DPR), origH: Math.round(cv.height/DPR) });
+                origW: Math.round(cv.width/DPR), origH: Math.round(cv.height/DPR),
+                fondo: fondoDelDibujo(trazos) });
 }
 
 function iniciarDibujo(e) {
@@ -4006,7 +4050,10 @@ function dibujar(e) {
 
   const gw = grosor(p, x, y, inc);
   let color;
-  if (herramienta==='borrador') { color=canvasBg(); }
+  /* El borrador pinta del fondo DEL DIBUJO, no del tema de ahora: si no,
+     dibujar en oscuro, cambiar a claro y borrar deja rayas blancas sobre
+     un lienzo oscuro. Ver `fondoDelDibujo`. */
+  if (herramienta==='borrador') { color=fondoDelDibujo(trazos); }
   else if (colorSeleccionado==='rainbow') { hue=(hue+1.2)%360; color=`hsl(${hue},100%,55%)`; }
   else { color = colorSeleccionado; }
 
@@ -5570,7 +5617,7 @@ function miniaturaDeTrazos(trazosDibujo) {
     c.width = Math.max(1, Math.round(ow * k));
     c.height = Math.max(1, Math.round(oh * k));
     const cx = c.getContext('2d');
-    cx.fillStyle = canvasBg();
+    cx.fillStyle = fondoDelDibujo(trazosDibujo);
     cx.fillRect(0, 0, c.width, c.height);
     cx.lineCap = 'round'; cx.lineJoin = 'round';
 
@@ -6327,6 +6374,13 @@ function rectRedondo(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+/* Lo que tarda el arcoíris del logo en dar la vuelta. Está aquí fuera y no
+   dentro de `dibujarFirma` porque ahora hay tres sitios que lo necesitan:
+   la firma, la pre-generación de fases y —el nuevo— el cálculo de cuántos
+   cuadros dura el video para que el bucle de las redes no corte el ciclo.
+   Un 2500 escrito a mano en cuatro sitios es un 2500 que se desincroniza. */
+const FIRMA_CICLO_MS = 2500;
+
 /* `quien` es opcional: por defecto, tú. Hace falta para el enlace de
    compartir, donde la firma es de QUIEN DIBUJÓ, no de quien mira —y quien
    mira puede ni tener cuenta. Sin esto, firmarías los dibujos ajenos con
@@ -6394,7 +6448,7 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
     Así la velocidad es SIEMPRE 2.5s por ciclo, sin importar
     si la pantalla corre a 60fps, 120fps, o cualquier otra tasa.
   */
-  const CYCLE_MS = 2500; /* 2.5 segundos — el estándar */
+  const CYCLE_MS = FIRMA_CICLO_MS;
   const now = performance.now(); /* siempre usa tiempo real → PNG captura el frame actual, video anima */
   const progress = (now % CYCLE_MS) / CYCLE_MS; /* 0 a 1 */
   const shift = progress * cycleW;
@@ -6458,7 +6512,9 @@ pngBtn.addEventListener('click', () => {
   const tmp = document.createElement('canvas');
   tmp.width = cv.width; tmp.height = cv.height;
   const tc = tmp.getContext('2d');
-  tc.fillStyle = canvasBg(); tc.fillRect(0, 0, tmp.width, tmp.height);
+  /* El fondo del dibujo, no el tema de ahora: igual que el video y el
+     enlace. Ver `fondoDelDibujo`. */
+  tc.fillStyle = fondoDelDibujo(trazos); tc.fillRect(0, 0, tmp.width, tmp.height);
   tc.drawImage(cv, 0, 0);
   dibujarFirma(tc, tmp.width, tmp.height, false);
   modalEl.classList.remove('open');
@@ -6618,7 +6674,7 @@ function prepararFirmaVideo(escala, quien) {
       /* `dibujarFirma` saca la fase del reloj. Se le congela para poder
          pedirle una concreta sin tocar la función, que es la misma que usa
          la imagen .png y no debe saber nada del video. */
-      const t = (i / VIDEO_FIRMA_FASES) * 2500;
+      const t = (i / VIDEO_FIRMA_FASES) * FIRMA_CICLO_MS;
       performance.now = () => t;
       const off = document.createElement('canvas');
       off.width = anchoFinal; off.height = altoFinal;
@@ -6635,174 +6691,545 @@ function prepararFirmaVideo(escala, quien) {
   return fotos;
 }
 
-function pintarFirmaVideo(tc, fotos, ahora) {
+/* `fase` es opcional. Sin ella la fase sale del reloj, que es lo que
+   necesitan el replay y el grabador de reserva. Con ella se pide una fase
+   concreta, que es lo que necesita el video exacto para que el ciclo del
+   arcoíris cierre justo al final del archivo (ver `faseDeCuadro`). */
+function pintarFirmaVideo(tc, fotos, ahora, fase) {
   if (!fotos || !fotos.length) return;
-  const i = Math.floor(((ahora % 2500) / 2500) * fotos.length) % fotos.length;
+  const i = (fase === undefined)
+    ? Math.floor(((ahora % FIRMA_CICLO_MS) / FIRMA_CICLO_MS) * fotos.length) % fotos.length
+    : ((fase % fotos.length) + fotos.length) % fotos.length;
   tc.drawImage(fotos[i], VIDEO_MARGEN, VIDEO_MARGEN);
 }
 
-/* ── VIDEO — 1080x1920, duración acotada, marca abajo ── */
+/* ══════════════════════════════════════════════════════
+   EL VIDEO SE CALCULA, NO SE GRABA
+   ────────────────────────────────────────────────────
+   Jose, con un video medido en la mano: «hay que arreglar eso de una vez
+   por todas... el video que se descarga debe salir perfecto, cuadro a
+   cuadro, intacto y listo para ser subido a redes».
+
+   Y preguntaba si la solución era desactivar los demás botones de la app
+   mientras graba, dudando él mismo de que lo fuera. No lo es, y la medida
+   dice por qué.
+
+   LO QUE SE MIDIÓ, EN TRES VIDEOS SUYOS:
+
+     1er video   un hueco de 687 ms   → reloj pegado al reloj de pared
+     2º video    un hueco de 3,3 s    → la firma se redibujaba por cuadro
+     3er video   un hueco de 3,57 s   → ya con las dos cosas arregladas
+
+   El tercero es el que importa. Después de los dos arreglos el bucle por
+   cuadro hace exactamente tres cosas —un `fillRect` y dos `drawImage`— y
+   AUN ASÍ se atascó 3,57 s. Mi arreglo anterior no resolvió el problema.
+   El atasco no estaba en nuestro código: estaba en grabar.
+
+   POR QUÉ GRABAR NO PUEDE SALIR PERFECTO, NUNCA:
+
+   `captureStream` + `MediaRecorder` graban EN TIEMPO REAL. El codificador
+   H.264 va mirando el reloj de pared: lo que haya en el lienzo cuando pasa
+   es lo que entra, y si en ese instante el navegador está ocupado —la
+   basura, el codificador arrancando, el sistema, otra pestaña— ese
+   instante se graba congelado. El archivo guarda el tropiezo.
+
+   Por eso desactivar los botones no habría servido: el parón no lo causa
+   nadie tocando la app. Y por eso tampoco servía apretar más el bucle: no
+   se puede ir lo bastante rápido como para garantizar que NUNCA haya un
+   milisegundo malo en treinta y cinco segundos.
+
+   LO QUE SE HACE AHORA:
+
+   `VideoEncoder` (WebCodecs) codifica cuadros SUELTOS, cada uno con su
+   marca de tiempo puesta por nosotros: el cuadro 300 dice «segundo 10,0»
+   porque 300/30 = 10, no porque el reloj marcara eso al codificarlo. El
+   codificador puede tardar un microsegundo o dos segundos en cada cuadro y
+   el archivo sale idéntico. No hay reloj de pared en la ecuación.
+
+   Y como ya no hay que ir al ritmo del reloj, el bucle SUELTA EL HILO cada
+   diez cuadros: la barra de progreso se mueve de verdad, la página no se
+   queda «no responde», y tocar la app mientras exporta no puede estropear
+   nada. Lo contrario de desactivar los botones.
+
+   De paso: un video de 35 s tardaba 35 s en salir, porque había que
+   esperarlo. Ahora tarda lo que tarde codificar, que suele ser bastante
+   menos.
+
+   LO QUE CUESTA: hay que escribir el MP4 a mano, porque `VideoEncoder` da
+   H.264 suelto y nadie lo empaqueta por ti. Son las ~90 líneas de abajo.
+   A cambio, cero librerías —igual que el resto de la app— y un archivo con
+   los tiempos exactos.
+
+   SI EL NAVEGADOR NO SABE: Firefox viejo y Safari anterior al 16.4 no
+   tienen WebCodecs. Para esos se sigue grabando como antes. Sale con los
+   tropiezos de antes, pero sale; y es ~2% de la gente.
+══════════════════════════════════════════════════════ */
+const VIDEO_FPS = 30;            /* a 1080x1920, 60 dobla el trabajo y no se nota */
+const VIDEO_BITRATE = 8000000;
+
+/* ── Escribir un MP4 a mano ──
+   Un MP4 son cajas anidadas: cuatro bytes de tamaño, cuatro de nombre, y
+   dentro el contenido o más cajas. Nada más. */
+const _u8  = a => new Uint8Array(a);
+const _u16 = n => _u8([(n >> 8) & 255, n & 255]);
+const _u32 = n => _u8([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+const _4cc = s => _u8([s.charCodeAt(0), s.charCodeAt(1), s.charCodeAt(2), s.charCodeAt(3)]);
+const _ceros = n => new Uint8Array(n);
+function _unir(ps) {
+  let n = 0; for (const p of ps) n += p.length;
+  const o = new Uint8Array(n); let i = 0;
+  for (const p of ps) { o.set(p, i); i += p.length; }
+  return o;
+}
+function _caja(tipo, ps) {
+  const cuerpo = _unir(ps);
+  return _unir([_u32(cuerpo.length + 8), _4cc(tipo), cuerpo]);
+}
+/* La matriz de transformación de la pista: la identidad. Sin rotar. */
+const _MATRIZ = _unir([_u32(0x00010000), _u32(0), _u32(0),
+                       _u32(0), _u32(0x00010000), _u32(0),
+                       _u32(0), _u32(0), _u32(0x40000000)]);
+
+/* muestras: los cuadros ya codificados, en orden.
+   claves:   en qué posiciones hay un cuadro clave (índice desde 0).
+   cfg:      { ancho, alto, timescale, delta, avcC }
+
+   `delta` es la duración de CADA cuadro en unidades de `timescale`. Con
+   timescale 30000 y delta 1000 salen 30 cuadros por segundo exactos, sin
+   decimales que arrastren error a lo largo del video. */
+function muxarMP4(muestras, claves, cfg) {
+  const n = muestras.length;
+  const dur = n * cfg.delta;
+
+  const ftyp = _caja('ftyp', [_4cc('isom'), _u32(0x200),
+                              _4cc('isom'), _4cc('iso2'), _4cc('avc1'), _4cc('mp41')]);
+
+  /* El mdat va antes del moov, así que su posición se sabe ya: la cabecera
+     del ftyp más la del propio mdat. `stco` la necesita exacta. */
+  const desplMdat = ftyp.length + 8;
+  let bytes = 0; for (const m of muestras) bytes += m.length;
+  /* La cabecera del mdat SOLA. Los cuadros no se copian a un buffer
+     gigante: van al Blob tal cual. Un vídeo de un minuto son ~60 MB, y
+     unirlos antes significaba tener 120 MB a la vez en un teléfono. */
+  const mdatCab = _unir([_u32(bytes + 8), _4cc('mdat')]);
+
+  const mvhd = _caja('mvhd', [_u32(0), _u32(0), _u32(0), _u32(cfg.timescale), _u32(dur),
+                              _u32(0x00010000), _u16(0x0100), _ceros(10),
+                              _MATRIZ, _ceros(24), _u32(2)]);
+  const tkhd = _caja('tkhd', [_u32(7), _u32(0), _u32(0), _u32(1), _u32(0), _u32(dur),
+                              _ceros(8), _u16(0), _u16(0), _u16(0), _u16(0), _MATRIZ,
+                              _u32(cfg.ancho * 65536), _u32(cfg.alto * 65536)]);
+  const mdhd = _caja('mdhd', [_u32(0), _u32(0), _u32(0), _u32(cfg.timescale), _u32(dur),
+                              _u16(0x55c4) /* 'und' */, _u16(0)]);
+  const hdlr = _caja('hdlr', [_u32(0), _u32(0), _4cc('vide'), _ceros(12),
+                              _u8([0x56, 0x69, 0x64, 0x65, 0x6f, 0x00]) /* "Video\0" */]);
+  const vmhd = _caja('vmhd', [_u32(1), _u16(0), _ceros(6)]);
+  const dinf = _caja('dinf', [_caja('dref', [_u32(0), _u32(1), _caja('url ', [_u32(1)])])]);
+
+  /* La entrada de muestra: cómo se descodifica esto. `avcC` lo da el propio
+     codificador en el primer cuadro; dentro van los SPS y PPS. */
+  const avc1 = _caja('avc1', [_ceros(6), _u16(1), _u16(0), _u16(0), _ceros(12),
+                              _u16(cfg.ancho), _u16(cfg.alto),
+                              _u32(0x00480000), _u32(0x00480000), _u32(0),
+                              _u16(1), _ceros(32), _u16(0x0018), _u8([0xff, 0xff]),
+                              _caja('avcC', [cfg.avcC])]);
+
+  const stbl = _caja('stbl', [
+    _caja('stsd', [_u32(0), _u32(1), avc1]),
+    /* Una sola entrada: todos los cuadros duran lo mismo. Esto es lo que
+       hace que el video no pueda entrecortarse. */
+    _caja('stts', [_u32(0), _u32(1), _u32(n), _u32(cfg.delta)]),
+    _caja('stss', [_u32(0), _u32(claves.length), _unir(claves.map(i => _u32(i + 1)))]),
+    _caja('stsc', [_u32(0), _u32(1), _u32(1), _u32(n), _u32(1)]),
+    _caja('stsz', [_u32(0), _u32(0), _u32(n), _unir(muestras.map(m => _u32(m.length)))]),
+    _caja('stco', [_u32(0), _u32(1), _u32(desplMdat)])
+  ]);
+
+  const moov = _caja('moov', [mvhd,
+    _caja('trak', [tkhd, _caja('mdia', [mdhd, hdlr,
+      _caja('minf', [vmhd, dinf, stbl])])])]);
+
+  return new Blob([ftyp, mdatCab, ...muestras, moov], { type: 'video/mp4' });
+}
+
+/* SOLTAR EL HILO SIN PASAR POR UN TEMPORIZADOR.
+
+   Un navegador frena `setTimeout` a uno por segundo cuando la pestaña no
+   está delante. Con `setTimeout(0)` cada diez cuadros, irte a otra app
+   mientras se exporta convertiría un vídeo de un minuto en media hora.
+
+   Un canal de mensajes no se frena: la tarea entra igual con la pestaña
+   detrás. Las llamadas van siempre de una en una (cada una se espera antes
+   de la siguiente), así que una sola promesa pendiente basta. */
+const cederHilo = (() => {
+  if (typeof MessageChannel === 'undefined') return () => new Promise(r => setTimeout(r, 0));
+  const ch = new MessageChannel();
+  let pendiente = null;
+  ch.port1.onmessage = () => { const r = pendiente; pendiente = null; if (r) r(); };
+  return () => new Promise(r => { pendiente = r; ch.port2.postMessage(0); });
+})();
+
+/* En qué perfil de H.264 puede codificar ESTE navegador, del más
+   compatible al menos.
+
+   Baseline primero y no por costumbre: Baseline NO TIENE CUADROS B, y sin
+   cuadros B el orden en que salen del codificador es el orden en que se
+   ven. Con cuadros B harían falta tablas de composición en el MP4 que esto
+   no escribe. Si un día solo hubiera High, se detecta abajo y se cae al
+   grabador de siempre en vez de sacar un archivo torcido.
+
+   El nivel es 4.0 (`...028`) y no 3.0: el nivel 3.0 no admite 1080x1920 y
+   el navegador lo rechaza. Ese era el motivo de que `avc1.42E01E` —el que
+   pide el grabador viejo— no valiera aquí. */
+async function codecDelVideo() {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+  for (const codec of ['avc1.42E028', 'avc1.4D4028', 'avc1.640028']) {
+    try {
+      const r = await VideoEncoder.isConfigSupported({
+        codec, width: VIDEO_W, height: VIDEO_H,
+        bitrate: VIDEO_BITRATE, framerate: VIDEO_FPS, avc: { format: 'avc' }
+      });
+      if (r && r.supported) return codec;
+    } catch (e) { /* ese no; se prueba el siguiente */ }
+  }
+  return null;
+}
+
+/* ── Lo común a los dos caminos: el dibujo, el encuadre y las firmas ── */
+function prepararVideo(segs) {
+  /* Las pausas se aprietan más que en el replay; los trazos, nunca. */
+  const comp = comprimirGaps(segs, GAP_VIDEO);
+  const msReal = comp[comp.length - 1].tRel || 1;
+
+  /* Velocidad real. Solo si aun con las pausas apretadas se pasa del tope
+     duro se acelera, y lo mínimo que haga falta. */
+  const factor = msReal > VIDEO_TOPE_MS ? VIDEO_TOPE_MS / msReal : 1;
+  const msVideo = msReal * factor;
+
+  /* CUÁNTO DURA EL VIDEO, Y POR QUÉ NO ES UN NÚMERO REDONDO.
+
+     Idea de Jose: «ya que los videos en redes se repiten una y otra vez,
+     calculamos todo para que los videos que se descarguen siempre tengan
+     el largo perfecto para que el logo animado nunca se desfase o salga
+     con cortes o saltos».
+
+     Tiene razón y hasta ahora salía mal: el ciclo del arcoíris dura 2,5 s
+     y el video duraba lo que durara. Un video de 34,8 s son 13,9 ciclos,
+     así que al reiniciarse el bucle el arcoíris saltaba de donde estuviera
+     al principio. Un corte visible, una vez por vuelta, para siempre.
+
+     Lo primero que probé fue alargar el video hasta el siguiente múltiplo
+     de 2,5 s. Malo: añade hasta 2,5 s de dibujo quieto al final.
+
+     Esto es mejor y no alarga nada: se deja la duración que toca y se
+     ESTIRA EL CICLO para que quepan ciclos enteros. 1047 cuadros entre 75
+     son 13,96 ciclos → se usan 14 ciclos de 74,8 cuadros. El ciclo pasa de
+     2.500 ms a 2.493 ms. Nadie distingue eso en un degradado de colores, y
+     el bucle cierra exacto.
+
+     Que cierre exacto no es aproximado: la fase del cuadro `cuadros` es la
+     misma que la del cuadro 0 por construcción, porque `ciclos` es entero
+     (ver `faseDeCuadro`). */
+  const minimos = Math.ceil((msVideo + VIDEO_COLA_MS) * VIDEO_FPS / 1000);
+  /* Suelo de 2 s: por debajo de eso el ciclo del arcoíris saldría acelerado
+     y además un video de medio segundo no lo acepta ninguna red. */
+  const cuadros = Math.max(VIDEO_FPS * 2, minimos);
+  const porCiclo = (FIRMA_CICLO_MS * VIDEO_FPS) / 1000;
+  const ciclos = Math.max(1, Math.round(cuadros / porCiclo));
+
+  /* El espacio del dibujo son las coordenadas en que se guardó, no el
+     lienzo de ahora: al repintar se transforma, así que los trazos siguen
+     en el espacio original. */
+  const meta = trazos.find(e => e.tipo === 'inicio' && e.origW);
+  const ow = (meta && meta.origW) || Math.round(cv.width / DPR);
+  const oh = (meta && meta.origH) || Math.round(cv.height / DPR);
+  const { scale: k, ox, oy } = encuadrar(comp, ow, oh, VIDEO_W, VIDEO_H, VIDEO_MARGEN);
+
+  const tmp = document.createElement('canvas');
+  tmp.width = VIDEO_W; tmp.height = VIDEO_H;
+  const tc = tmp.getContext('2d');
+  tc.lineCap = 'round'; tc.lineJoin = 'round';
+
+  /* Lienzo acumulador: los trazos se pintan AQUÍ una sola vez cada uno y
+     nunca se borra. El cuadro del video es fondo + esta capa + la marca.
+
+     Antes cada cuadro repintaba los N trazos desde cero. Con 26.000 trazos
+     eso son 26.000 operaciones por cuadro, 30 veces por segundo. */
+  const capa = document.createElement('canvas');
+  capa.width = VIDEO_W; capa.height = VIDEO_H;
+  const cc = capa.getContext('2d');
+  cc.lineCap = 'round'; cc.lineJoin = 'round';
+  cc.setTransform(k, 0, 0, k, ox, oy);
+
+  /* TODO EL TRABAJO CARO, ANTES DE EMPEZAR.
+     Las 24 firmas se generan aquí. En el camino exacto ya no haría falta
+     —un parón no estropearía el archivo—, pero se queda: también acelera,
+     y el grabador de reserva sí lo necesita. */
+  const firmas = prepararFirmaVideo(VIDEO_FIRMA_ESCALA);
+
+  return {
+    comp, factor, acelerado: factor < 1, msVideo, cuadros, ciclos,
+    /* EL FONDO ES EL DEL DIBUJO, no el tema de ahora. Ver `fondoDelDibujo`. */
+    fondo: fondoDelDibujo(trazos),
+    tmp, tc, capa, cc, firmas, siguiente: 0,
+    reiniciar() {
+      this.cc.save();
+      this.cc.setTransform(1, 0, 0, 1, 0, 0);
+      this.cc.clearRect(0, 0, VIDEO_W, VIDEO_H);
+      this.cc.restore();
+      this.siguiente = 0;
+    }
+  };
+}
+
+/* En qué fase del arcoíris va el cuadro `i`.
+
+   Sale del NÚMERO DE CUADRO, no del reloj, y por eso el bucle cierra: en
+   el cuadro `cuadros` vale `floor(ciclos * FASES) % FASES`, que es 0
+   —justo lo que vale en el cuadro 0— porque `ciclos` es entero. */
+function faseDeCuadro(prep, i) {
+  return Math.floor((i * prep.ciclos * VIDEO_FIRMA_FASES) / prep.cuadros) % VIDEO_FIRMA_FASES;
+}
+
+/* Pinta el cuadro `i` en `prep.tmp`. Hay que llamarla en orden: la capa de
+   trazos se va acumulando. */
+function pintarCuadroVideo(prep, i) {
+  const { comp, factor, tc, cc } = prep;
+  /* Tiempo de VIDEO de este cuadro —exacto, sin reloj de pared— y el
+     tiempo de DIBUJO que le corresponde. */
+  const tDibujo = ((i * 1000) / VIDEO_FPS) / factor;
+
+  while (prep.siguiente < comp.length && comp[prep.siguiente].tRel <= tDibujo) {
+    const sg = comp[prep.siguiente];
+    cc.beginPath();
+    cc.moveTo(sg.de.x, sg.de.y);
+    cc.lineTo(sg.a.x, sg.a.y);
+    cc.strokeStyle = sg.color;
+    cc.lineWidth = sg.gw;
+    cc.stroke();
+    prep.siguiente++;
+  }
+
+  tc.fillStyle = prep.fondo;
+  tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
+  tc.drawImage(prep.capa, 0, 0);
+  pintarFirmaVideo(tc, prep.firmas, 0, faseDeCuadro(prep, i));
+}
+
+/* ── El camino exacto: cuadro a cuadro, sin reloj ── */
+async function videoExacto(prep, codec) {
+  const muestras = [], claves = [];
+  let avcC = null, ultimoTs = -1, desordenado = false, falloEnc = null;
+
+  const enc = new VideoEncoder({
+    output(chunk, meta) {
+      try {
+        const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+        if (d && !avcC) {
+          avcC = (d instanceof Uint8Array) ? d.slice()
+               : new Uint8Array(d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d);
+        }
+        /* Si las marcas de tiempo dejan de ir hacia delante, el codificador
+           está metiendo cuadros B y el orden de salida no es el de
+           presentación. Este MP4 no escribe tabla de composición, así que en
+           ese caso NO se saca un archivo torcido: se cae al grabador. */
+        if (chunk.timestamp <= ultimoTs) desordenado = true;
+        ultimoTs = chunk.timestamp;
+        const b = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(b);
+        if (chunk.type === 'key') claves.push(muestras.length);
+        muestras.push(b);
+      } catch (e) { falloEnc = e; }
+    },
+    error(e) { falloEnc = e; }
+  });
+
+  enc.configure({
+    codec, width: VIDEO_W, height: VIDEO_H,
+    bitrate: VIDEO_BITRATE, framerate: VIDEO_FPS,
+    avc: { format: 'avc' }, latencyMode: 'quality'
+  });
+
+  for (let i = 0; i < prep.cuadros; i++) {
+    if (falloEnc) throw falloEnc;
+    pintarCuadroVideo(prep, i);
+
+    const vf = new VideoFrame(prep.tmp, {
+      timestamp: Math.round((i * 1e6) / VIDEO_FPS),
+      duration: Math.round(1e6 / VIDEO_FPS)
+    });
+    /* Un cuadro clave cada 2 s: es lo que permite que una red recorte el
+       video por el medio sin que el primer tramo salga sucio. */
+    enc.encode(vf, { keyFrame: i % (VIDEO_FPS * 2) === 0 });
+    vf.close();
+
+    /* Contrapresión. Sin esto, mil cuadros de 1080x1920 entran en la cola
+       del codificador a la vez y el navegador se queda sin memoria. */
+    let espera = 0;
+    while (enc.encodeQueueSize > 8 && !falloEnc && espera < 4000) {
+      await new Promise(r => setTimeout(r, 4)); espera += 4;
+    }
+
+    /* Se suelta el hilo cada diez cuadros: la barra se mueve de verdad y la
+       página no se queda «no responde». Aquí soltar el hilo NO PUEDE
+       estropear el archivo, y esa es toda la diferencia con grabar. */
+    if (i % 10 === 0) {
+      descarga.poner(Math.min(0.98, i / prep.cuadros));
+      await cederHilo();
+    }
+  }
+
+  await enc.flush();
+  try { enc.close(); } catch (e) { /* ya cerrado */ }
+
+  if (falloEnc) throw falloEnc;
+  if (!avcC) throw new Error('el codificador no dio la configuración (avcC)');
+  if (desordenado) throw new Error('cuadros fuera de orden (cuadros B): el MP4 no lo soporta');
+  if (muestras.length !== prep.cuadros) {
+    throw new Error('salieron ' + muestras.length + ' cuadros de ' + prep.cuadros);
+  }
+  if (!claves.length) throw new Error('ningún cuadro clave');
+
+  return muxarMP4(muestras, claves, {
+    ancho: VIDEO_W, alto: VIDEO_H,
+    timescale: VIDEO_FPS * 1000, delta: 1000, avcC
+  });
+}
+
+/* ── El camino de reserva: grabar en tiempo real, como antes ──
+   Para los navegadores sin WebCodecs. Sale con los tropiezos que tenía
+   antes, porque son inherentes a grabar; pero sale.
+
+   Aquí la firma sí va por reloj y el bucle de las redes no puede cerrar
+   exacto: un grabador en tiempo real no controla la duración del archivo,
+   así que no hay número de cuadros que cuadrar. */
+function videoGrabado(prep) {
+  const fmt = formatoVideo();
+  if (!fmt) return Promise.reject(new Error('sin formato de grabación'));
+  const { mimeType, ext, tipoBlob } = fmt;
+
+  const { tc, cc, comp, factor } = prep;
+  tc.fillStyle = prep.fondo;
+  tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
+  tc.drawImage(prep.capa, 0, 0);
+  pintarFirmaVideo(tc, prep.firmas, 0);
+
+  const stream = prep.tmp.captureStream(VIDEO_FPS);
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: VIDEO_BITRATE });
+  const chunks = [];
+  recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+
+  return new Promise((resolve, reject) => {
+    let raf = 0, tPrev = 0, transcurrido = 0, finEn = 0, ultimoPct = 0;
+
+    recorder.onerror = e => { cancelAnimationFrame(raf); reject(e.error || new Error('fallo al grabar')); };
+    recorder.onstop = () => {
+      cancelAnimationFrame(raf);
+      resolve({ blob: new Blob(chunks, { type: tipoBlob }), ext });
+    };
+
+    function cuadro(ahora) {
+      if (!tPrev) tPrev = ahora;
+      /* El reloj del dibujo avanza con el de pared, PERO nunca más de un
+         cuadro largo de golpe: si el navegador se atasca, el video hace una
+         pausa y sigue por donde iba en vez de saltarse trazos. */
+      transcurrido += Math.min(ahora - tPrev, VIDEO_PASO_MAX) / factor;
+      tPrev = ahora;
+
+      while (prep.siguiente < comp.length && comp[prep.siguiente].tRel <= transcurrido) {
+        const sg = comp[prep.siguiente];
+        cc.beginPath();
+        cc.moveTo(sg.de.x, sg.de.y);
+        cc.lineTo(sg.a.x, sg.a.y);
+        cc.strokeStyle = sg.color;
+        cc.lineWidth = sg.gw;
+        cc.stroke();
+        prep.siguiente++;
+      }
+
+      tc.fillStyle = prep.fondo;
+      tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
+      tc.drawImage(prep.capa, 0, 0);
+      pintarFirmaVideo(tc, prep.firmas, ahora);
+
+      if (ahora - ultimoPct > 120) {
+        ultimoPct = ahora;
+        const porTrazos = comp.length ? prep.siguiente / comp.length : 1;
+        const enCola = finEn ? Math.min(1, (ahora - finEn) / VIDEO_COLA_MS) : 0;
+        descarga.poner(Math.min(0.99, porTrazos * 0.9 + enCola * 0.1));
+      }
+
+      if (prep.siguiente >= comp.length) {
+        if (!finEn) finEn = ahora;
+        if (ahora - finEn > VIDEO_COLA_MS) { recorder.stop(); return; }
+      }
+      raf = requestAnimationFrame(cuadro);
+    }
+
+    recorder.start();
+    raf = requestAnimationFrame(cuadro);
+  });
+}
+
+/* ── El botón ── */
 vidBtn.addEventListener('click', async () => {
   if (_downloading) { toast('⏳ ' + (lang === 'es' ? 'Espera a que termine la descarga actual' : 'Wait for the current download to finish')); return; }
-  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
-    toast(t('no_video_support'));
-    modalEl.classList.remove('open'); return;
-  }
   if (!trazos.length) { toast(t('draw_first')); return; }
+
+  const segs = trazos.filter(s => s.tipo === 'seg' && s.t !== undefined);
+  if (!segs.length) { toast(t('draw_to_export')); return; }
+
+  const codec = await codecDelVideo();
+  const puedeGrabar = typeof MediaRecorder !== 'undefined'
+                   && !!HTMLCanvasElement.prototype.captureStream
+                   && !!formatoVideo();
+  if (!codec && !puedeGrabar) {
+    toast(t('no_video_support'));
+    modalEl.classList.remove('open');
+    return;
+  }
+
   _downloading = true;
   modalEl.classList.remove('open');
 
-  const segs = trazos.filter(s => s.tipo === 'seg' && s.t !== undefined);
-  if (!segs.length) { toast(t('draw_to_export')); _downloading = false; return; }
-
+  let prep = null;
   try {
-    /* Las pausas se aprietan más que en el replay; los trazos, nunca. */
-    const comp = comprimirGaps(segs, GAP_VIDEO);
-    const msReal = comp[comp.length - 1].tRel || 1;
-
-    /* Velocidad real. Solo si aun con las pausas apretadas se pasa del tope
-       duro se acelera, y lo mínimo que haga falta. */
-    const factor = msReal > VIDEO_TOPE_MS ? VIDEO_TOPE_MS / msReal : 1;
-    const acelerado = factor < 1;
-    const msVideo = msReal * factor;
-    const durSec = Math.ceil((msVideo + VIDEO_COLA_MS) / 1000);
-
-    /* El espacio del dibujo son las coordenadas en que se guardó, no el
-       lienzo de ahora: al repintar se transforma, así que los trazos
-       siguen en el espacio original. */
-    const meta = trazos.find(e => e.tipo === 'inicio' && e.origW);
-    const ow = (meta && meta.origW) || Math.round(cv.width / DPR);
-    const oh = (meta && meta.origH) || Math.round(cv.height / DPR);
-
-    /* El dibujo usa el alto ENTERO: la marca va encima, no debajo. Se deja
-       un margen para que un trazo que acabe justo en el borde no quede
-       pegado al canto del video. */
-    const { scale: k, ox, oy } = encuadrar(comp, ow, oh, VIDEO_W, VIDEO_H, VIDEO_MARGEN);
-
-    const tmp = document.createElement('canvas');
-    tmp.width = VIDEO_W; tmp.height = VIDEO_H;
-    const tc = tmp.getContext('2d');
-    tc.lineCap = 'round'; tc.lineJoin = 'round';
-
-    /* Lienzo acumulador: los trazos se pintan AQUÍ una sola vez cada uno y
-       nunca se borra. El cuadro del video es fondo + esta capa + la marca.
-
-       Antes cada cuadro repintaba los N trazos desde cero. Con 26.000
-       trazos eso son 26.000 operaciones por cuadro, 30 veces por segundo:
-       el navegador se atasca, y como el reloj iba pegado al reloj de pared,
-       al volver del atasco aparecía medio segundo de dibujo de golpe. Era
-       el "salto" que se veía. */
-    const capa = document.createElement('canvas');
-    capa.width = VIDEO_W; capa.height = VIDEO_H;
-    const cc = capa.getContext('2d');
-    cc.lineCap = 'round'; cc.lineJoin = 'round';
-    cc.setTransform(k, 0, 0, k, ox, oy);
-
-    const fondo = canvasBg();
-
-    const fmt = formatoVideo();
-    if (!fmt) { toast(t('no_video_support')); _downloading = false; return; }
-    const { mimeType, ext, tipoBlob } = fmt;
-
-    /* TODO EL TRABAJO CARO, ANTES DE EMPEZAR A GRABAR.
-
-       Las 24 firmas se generan aquí, con el lienzo del fondo ya pintado y
-       un cuadro de prueba hecho. Lo que pase antes de `recorder.start()`
-       no sale en el video; lo que pase después, sí. */
-    const firmas = prepararFirmaVideo(VIDEO_FIRMA_ESCALA);
-
-    /* Un cuadro en vacío para que el navegador tenga el lienzo caliente:
-       la primera composición de un lienzo de 1080x1920 también cuesta. */
-    tc.fillStyle = fondo;
-    tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
-    tc.drawImage(capa, 0, 0);
-    pintarFirmaVideo(tc, firmas, 0);
-
-    /* 30 fps y no 60: a 1080x1920 el doble de cuadros dobla el trabajo sin
-       que se note en un replay de trazos, y en un teléfono se atraganta. */
-    const stream = tmp.captureStream(30);
-    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8000000 });
-    const chunks = [];
-    recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+    prep = prepararVideo(segs);
 
     /* Si hubo que acelerarlo, se dice. Que un video no vaya a la velocidad
-       a la que dibujaste es información, no un detalle de implementación. */
-    const veces = acelerado ? ' ×' + (1 / factor).toFixed(1) : '';
+       a la que dibujaste es información, no un detalle interno. */
+    const durSec = Math.max(1, Math.round(prep.cuadros / VIDEO_FPS));
+    const veces = prep.acelerado ? ' ×' + (1 / prep.factor).toFixed(1) : '';
     descarga.abrir(t('desc_grabando').replace('{s}', durSec) + veces);
 
-    return new Promise(resolve => {
-      let raf = 0, siguiente = 0, tPrev = 0, transcurrido = 0, finEn = 0, ultimoPct = 0;
-
-      recorder.onstop = () => {
-        cancelAnimationFrame(raf);
-        const blob = new Blob(chunks, { type: tipoBlob });
-        descarga.poner(1, t('desc_guardando'));
-        descargar(blob, `sketchsend_${Date.now()}.${ext}`);
-        const kb = Math.round(blob.size / 1024);
-        descarga.listo(t('desc_lista_video').replace('{kb}', kb));
-        _downloading = false;
-        resolve();
-      };
-
-      /* Un bucle por cuadro en vez de un setTimeout por segmento: con 6000
-         segmentos eran 6000 temporizadores, y además así se puede acelerar
-         el conjunto con un solo factor. */
-      function cuadro(ahora) {
-        if (!tPrev) tPrev = ahora;
-
-        /* El reloj del dibujo avanza con el de pared, PERO nunca más de un
-           cuadro largo de golpe. Si el navegador se atasca —una pausa del
-           recolector de basura, otra pestaña, lo que sea—, el video hace
-           una pausa y sigue por donde iba, en vez de saltarse medio segundo
-           de trazos y enseñarlos ya hechos. Medido en un video real: el
-           hueco normal entre cuadros era de 33 ms y hubo uno de 687 ms. */
-        transcurrido += Math.min(ahora - tPrev, VIDEO_PASO_MAX) / factor;
-        tPrev = ahora;
-
-        /* Solo lo NUEVO se pinta, y sobre la capa que se conserva. */
-        while (siguiente < comp.length && comp[siguiente].tRel <= transcurrido) {
-          const sg = comp[siguiente];
-          cc.beginPath();
-          cc.moveTo(sg.de.x, sg.de.y);
-          cc.lineTo(sg.a.x, sg.a.y);
-          cc.strokeStyle = sg.color;
-          cc.lineWidth = sg.gw;
-          cc.stroke();
-          siguiente++;
-        }
-
-        tc.fillStyle = fondo;
-        tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
-        tc.drawImage(capa, 0, 0);
-
-        pintarFirmaVideo(tc, firmas, ahora);
-
-        /* El porcentaje sale del avance REAL por los trazos, no de un
-           temporizador: si el navegador se atasca, la barra se para con
-           él, que es lo honesto. La cola del final cuenta como el último
-           tramo para que no se quede clavada en 100 sin terminar. */
-        if (ahora - ultimoPct > 120) {
-          ultimoPct = ahora;
-          const porTrazos = comp.length ? siguiente / comp.length : 1;
-          const enCola = finEn ? Math.min(1, (ahora - finEn) / VIDEO_COLA_MS) : 0;
-          descarga.poner(Math.min(0.99, porTrazos * 0.9 + enCola * 0.1));
-        }
-
-        if (siguiente >= comp.length) {
-          if (!finEn) finEn = ahora;
-          if (ahora - finEn > VIDEO_COLA_MS) { recorder.stop(); return; }
-        }
-        raf = requestAnimationFrame(cuadro);
+    let blob = null, ext = 'mp4';
+    if (codec) {
+      try {
+        blob = await videoExacto(prep, codec);
+      } catch (e) {
+        /* Que el camino exacto falle no puede costarle el video a nadie:
+           se anota y se graba como antes. */
+        console.warn('Video exacto no salió, se graba:', e && e.message);
+        if (typeof logRemoteError === 'function') logRemoteError('videoExacto', e);
+        blob = null;
       }
+    }
+    if (!blob) {
+      if (!puedeGrabar) throw new Error('sin manera de hacer el video');
+      prep.reiniciar();
+      const r = await videoGrabado(prep);
+      blob = r.blob; ext = r.ext;
+    }
 
-      recorder.start();
-      raf = requestAnimationFrame(cuadro);
-    });
-
+    descarga.poner(1, t('desc_guardando'));
+    descargar(blob, `sketchsend_${Date.now()}.${ext}`);
+    descarga.listo(t('desc_lista_video').replace('{kb}', Math.round(blob.size / 1024)));
   } catch (err) {
     console.error('Video export error:', err);
+    if (typeof logRemoteError === 'function') logRemoteError('exportarVideo', err);
     descarga.fallo(lang === 'en' ? 'Error recording video — try again'
                                  : 'Error al grabar video — intenta de nuevo');
+  } finally {
     _downloading = false;
   }
 });
@@ -7054,7 +7481,10 @@ function reproducirLoop(strokes, rc, rctx, cssW, cssH) {
   if (!replayActivo) return;
 
   /* Limpiar */
-  rctx.clearRect(0, 0, cssW, cssH); fondoCanvas(rctx, cssW, cssH);
+  /* El fondo del REMITENTE, no el tuyo: si Ana dibujó en oscuro, sus
+     borrados son trazos de color oscuro y sobre blanco se verían como
+     rayones. Ver `fondoDelDibujo`. */
+  rctx.clearRect(0, 0, cssW, cssH); fondoCanvas(rctx, cssW, cssH, fondoDelDibujo(strokes));
 
   /* Solo segmentos con timestamp */
   const segs = strokes.filter(s => s.tipo === 'seg' && s.t !== undefined);
@@ -8030,7 +8460,19 @@ function applyTheme(theme) {
     const b = document.getElementById('theme-'+v+'-btn');
     if (b) b.classList.toggle('activo', theme === v);
   });
-  if (typeof setupCanvas === 'function' && cv) { const w=cv.width/DPR, h=cv.height/DPR; ctx.clearRect(0,0,w,h); fondoCanvas(ctx,w,h); }
+  /* Jose: «al cambiar de tema (dark/light), si ya hemos dibujado algo, el
+     dibujo desaparece por un segundo y solo luego de mover algo en la app
+     aparece.»
+
+     Esto borraba el lienzo y pintaba el fondo, y ahí se quedaba: los
+     trazos no los repintaba NADIE. Reaparecían cuando cualquier otra cosa
+     llamaba a `redibujar()`.
+
+     Y es la duplicación de siempre: el cambio de tema DEL SISTEMA, treinta
+     líneas más arriba, ya hacía `redibujar()` —que limpia, pinta el fondo
+     Y repinta los trazos—. Eran dos sitios haciendo «repintar tras cambiar
+     el fondo» y uno de los dos estaba mal. Ahora los dos llaman al mismo. */
+  if (typeof redibujar === 'function' && cv) redibujar();
 }
 applyTheme(ls.get('ss_theme') || 'auto');
 document.getElementById('theme-auto-btn').addEventListener('click', () => { applyTheme('auto'); toast('🔄 Auto'); });
@@ -8141,13 +8583,36 @@ actualizarBotones();
 posicionarVoladorEnLogin();
 cargarBandeja();
 
-/* Ocultar botón de video si el navegador no soporta grabación.
-   Verificamos sobre una instancia real (más fiable que el prototype en Safari iOS). */
-(function() {
+/* QUÉ PUEDE HACER ESTE NAVEGADOR CON EL VÍDEO — un solo sitio lo decide.
+
+   Antes esto miraba solo `MediaRecorder`. Desde que el camino normal es
+   `VideoEncoder`, mirar solo el grabador escondía el botón a navegadores
+   que SÍ pueden hacer el vídeo, y hacía que el botón dijera «.WEBM»
+   mientras el archivo salía en .mp4 — justo el fallo que ya pasó una vez
+   con la etiqueta escrita a mano.
+
+   Se mide una vez al arrancar porque `codecDelVideo()` es asíncrono y el
+   texto del botón se repinta en cada cambio de idioma. */
+/* `var` a propósito y no `let`: `applyLang()` lee esto al arrancar, ANTES
+   de que esta línea llegue a ejecutarse. Con `let` eso es zona muerta
+   temporal y revienta —y ni `typeof` protege de ella—. Con `var` vale
+   `undefined` hasta que se mide, que es justo lo que el botón sabe
+   manejar. Lo cazó `test-canvas-ratio.js`. */
+var _capVideo = { ext: null, puede: false };
+(async function medirCapacidadVideo() {
   const probe = document.createElement('canvas');
-  const soportaVideo = typeof MediaRecorder !== 'undefined' &&
-                       typeof probe.captureStream === 'function';
-  if (!soportaVideo) vidBtn.style.display = 'none';
+  const puedeGrabar = typeof MediaRecorder !== 'undefined'
+                   && typeof probe.captureStream === 'function'
+                   && !!formatoVideo();
+  let codec = null;
+  try { codec = await codecDelVideo(); } catch (e) { codec = null; }
+  /* Con WebCodecs el archivo SIEMPRE es .mp4; si no, lo que diga el
+     grabador. */
+  const fmt = puedeGrabar ? formatoVideo() : null;
+  _capVideo = { ext: codec ? 'mp4' : (fmt ? fmt.ext : null), puede: !!(codec || puedeGrabar) };
+  vidBtn.style.display = _capVideo.puede ? '' : 'none';
+  /* Repintar la etiqueta ahora que ya se sabe la extensión de verdad. */
+  if (typeof applyLang === 'function') applyLang();
 })();
 
 
@@ -8351,8 +8816,13 @@ if ('serviceWorker' in navigator) {
         const { scale: sc, ox, oy } = encuadrar(
           comp, meta ? meta.origW : cssW, meta ? meta.origH : cssH, cssW, cssH, 0);
 
-        const fondo = getComputedStyle(document.documentElement)
-          .getPropertyValue('--canvas-bg').trim() || '#12121a';
+        /* EL FONDO ES DEL DIBUJO, NO DE QUIEN MIRA.
+
+           Esto usaba el tema de quien abre el enlace. Si Ana dibujaba en
+           oscuro y tú abrías su enlace en claro, sus borrados —que son
+           trazos del color de SU fondo— salían como rayones oscuros
+           atravesando el dibujo. Ver `fondoDelDibujo`. */
+        const fondo = fondoDelDibujo(strokes);
 
         /* La capa de trazos: se pinta una vez cada uno y no se borra. */
         const capa = document.createElement('canvas');

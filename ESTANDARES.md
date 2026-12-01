@@ -104,6 +104,40 @@ regla, y conviene no estropearlas:
 
 ---
 
+## 4bis. El fondo de un dibujo
+
+**Un solo sitio: `fondoDelDibujo(trazos)`.** Devuelve el fondo que se
+congeló con el primer trazo, y si el dibujo es de antes de esto, el tema de
+quien mira.
+
+Lo usan el lienzo, el borrador, el `.png`, el vídeo, la miniatura, tu propio
+replay, el replay de la bandeja y el enlace `?view=`. **Ninguno vuelve a
+llamar a `canvasBg()` por su cuenta.**
+
+Por qué importa tanto como el nombre de una persona: **el borrador no
+borra**, pinta del color del fondo y ese color se guarda dentro del trazo.
+Un dibujo pintado sobre el fondo equivocado sale con los borrados visibles
+como rayones. No es una preferencia de tema, es el dibujo corrompido.
+
+---
+
+## 4ter. Repintar después de cambiar el fondo
+
+**Un solo sitio: `redibujar()`.** Limpia, pinta el fondo y repinta los
+trazos, en ese orden.
+
+El sexto caso de «lo mismo en dos sitios»: `applyTheme` hacía la mitad
+—limpiar y pintar el fondo— y se dejaba los trazos, mientras el cambio de
+tema del sistema, treinta líneas más arriba, ya llamaba a `redibujar()`.
+Resultado: cambiar el tema a mano borraba tu dibujo hasta que cualquier otra
+cosa repintara. Lo reportó Jose.
+
+Y el séptimo, el mismo día: el `2500` del ciclo del arcoíris estaba escrito
+a mano en tres sitios. Ahora es `FIRMA_CICLO_MS`, porque el cálculo de la
+duración del vídeo depende de que sea el mismo número.
+
+---
+
 ## 5. Lo que sigue suelto, y qué haría yo
 
 | Qué | Hoy | Opinión |

@@ -83,8 +83,70 @@ function brillo(css) {
     await p.close();
   }
 
+  /* ── CAMBIAR DE TEMA NO BORRA EL DIBUJO ──────────────────────────────
+     Jose: «al cambiar de tema (dark/light), si ya hemos dibujado algo, el
+     dibujo desaparece por un segundo y solo luego de mover algo en la app
+     aparece».
+
+     `applyTheme` limpiaba el lienzo y pintaba el fondo, y ahí se quedaba:
+     los trazos no los repintaba nadie hasta que otra cosa llamaba a
+     `redibujar()`. Se mide contando píxeles pintados: si tras cambiar de
+     tema quedan tantos como antes, el dibujo sigue ahí. */
+  {
+    const p = await b.newPage({ viewport: { width: 1100, height: 900 }, colorScheme: 'dark' });
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(SITIO.pagina('app/index.html'));
+    await p.waitForTimeout(2800);
+
+    const r = await p.evaluate(async () => {
+      /* Cuántos píxeles NO son del fondo. */
+      const pintados = () => {
+        const c = cv.getContext('2d');
+        const d = c.getImageData(0, 0, cv.width, cv.height).data;
+        /* El color del primer píxel es el fondo; se cuenta lo distinto. */
+        const r0 = d[0], g0 = d[1], b0 = d[2];
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (Math.abs(d[i] - r0) + Math.abs(d[i+1] - g0) + Math.abs(d[i+2] - b0) > 30) n++;
+        }
+        return n;
+      };
+
+      applyTheme('dark');
+      trazos = [];
+      const t0 = Date.now();
+      trazos.push({ tipo:'inicio', x:30, y:30, h:'lapiz', sid:1, t:t0,
+                    origW: Math.round(cv.width/DPR), origH: Math.round(cv.height/DPR),
+                    fondo: fondoDelDibujo(trazos) });
+      for (let i = 0; i < 120; i++) {
+        trazos.push({ tipo:'seg', sid:1, t: t0 + i*10,
+          de:{x:30+i, y:30+(i%50)}, a:{x:31+i, y:31+((i+1)%50)}, color:'#ff3366', gw:8 });
+      }
+      redibujar();
+      const antes = pintados();
+
+      applyTheme('light');
+      const despues = pintados();
+
+      /* Y el fondo del dibujo no cambia aunque la app sí: el dibujo se
+         hizo en oscuro, así que su fondo sigue siendo el oscuro. */
+      return { antes, despues, fondoDibujo: fondoDelDibujo(trazos), temaApp: canvasBg() };
+    });
+
+    chk(r.antes > 500, 'el dibujo de prueba se pintó', { pixeles: r.antes });
+    chk(r.despues > r.antes * 0.9,
+        'tras cambiar de tema el dibujo SIGUE en el lienzo',
+        { antes: r.antes, despues: r.despues });
+    chk(r.fondoDibujo === '#12121a' && r.temaApp === '#ffffff',
+        'el fondo del dibujo no lo cambia el tema de la app', r);
+
+    const propios = erroresDeLaApp(errs);
+    if (propios.length) chk(false, 'errores de la app al cambiar de tema', propios);
+    await p.close();
+  }
+
   await b.close();
   await SITIO.cerrar();
   if (f) { console.log(`\n❌ ${f} fallo(s)`); process.exit(1); }
-  console.log('\n✅ el tema de la app manda sobre el del sistema');
+  console.log('\n✅ el tema de la app manda sobre el del sistema, y no borra el dibujo');
 })();

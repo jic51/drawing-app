@@ -2,7 +2,7 @@
 
 > Este archivo es la fuente de verdad del proyecto.
 > Se actualiza en cada sesión de trabajo con Claude.
-> Última actualización: 2026-11-17
+> Última actualización: 2026-12-01
 
 ---
 
@@ -95,6 +95,101 @@ dos registren.
 **Ojo al hacerlo:** el ámbito de un service worker depende de dónde está
 el archivo. Uno en la raíz puede servir a `/app/`, pero al revés no. Así
 que el que sobrevive es el de la raíz.
+
+---
+
+## ✅ 2026-12-01 — el vídeo, de una vez por todas
+
+Jose, con un vídeo medido en la mano: *«hay que arreglar eso de una vez por
+todas… el vídeo que se descarga debe salir perfecto, cuadro a cuadro,
+intacto y listo para ser subido a redes»*. Y preguntaba si la solución era
+desactivar los demás botones de la app, dudando él mismo.
+
+**No lo era, y mis dos arreglos anteriores no habían resuelto nada.** Las
+tres medidas, sobre vídeos suyos de verdad:
+
+| Vídeo | Atasco | Qué «arreglé» después |
+|---|---|---|
+| 1º | 687 ms | El reloj acotado (`VIDEO_PASO_MAX`) |
+| 2º | 3.300 ms | La firma pre-generada antes de grabar |
+| 3º | **3.566 ms** | — *ya tenía los dos arreglos puestos* |
+
+El tercero es el que lo demuestra: con los dos parches aplicados, el bucle
+por cuadro hacía tres operaciones y **aun así** se atascó 3,5 s. El atasco
+no estaba en nuestro código.
+
+**La causa real:** `captureStream` + `MediaRecorder` graban en TIEMPO REAL.
+El codificador mira el reloj de pared; si en ese instante el navegador está
+ocupado, ese instante se graba congelado. Por eso desactivar botones no
+habría servido —el parón no lo causa nadie tocando la app— y por eso no hay
+optimización que lo garantice.
+
+**El arreglo:** `VideoEncoder` (WebCodecs) codifica cuadros sueltos con la
+marca de tiempo que le ponemos nosotros, y el MP4 se escribe a mano (~90
+líneas, cero librerías). El cuadro 300 dice «segundo 10,0» porque 300/30=10,
+no porque el reloj marcara eso. **No hay reloj de pared en la ecuación.**
+
+De regalo: como ya no hay que ir al ritmo del reloj, el bucle suelta el hilo
+cada diez cuadros. La barra de progreso se mueve de verdad y tocar la app
+mientras exporta no puede estropear nada — lo contrario de desactivar los
+botones.
+
+**Comprobado**, no supuesto: `test-video-exacto.js` exporta un vídeo real
+bloqueando el hilo 1,2 s a propósito en mitad de la exportación, lo guarda y
+lo mide con `ffprobe`. Con el motor nuevo: **cero huecos anormales**. Con el
+viejo forzado, el mismo bloqueo sale en el archivo como un cuadro congelado
+de 1.234 ms — la misma firma que los 3.566 ms de Jose.
+
+**Reserva:** Firefox viejo y Safari anterior al 16.4 no tienen WebCodecs;
+para esos se sigue grabando como antes. Sale con los tropiezos de antes,
+pero sale.
+
+### El bucle del logo ya no salta (idea de Jose)
+
+*«Ya que los vídeos en redes se repiten una y otra vez, calculamos todo para
+que el logo animado nunca se desfase o salga con cortes»*. Tenía razón: el
+ciclo del arcoíris dura 2,5 s y el vídeo duraba lo que durara, así que al
+reiniciarse el bucle el arcoíris saltaba.
+
+Lo primero que probé fue alargar el vídeo al siguiente múltiplo de 2,5 s:
+malo, añade hasta 2,5 s de dibujo quieto. **Lo que se hizo es estirar el
+ciclo**: 1.047 cuadros entre 75 son 13,96 ciclos → se usan 14 ciclos de 74,8
+cuadros, y el ciclo pasa de 2.500 ms a 2.493 ms. Nadie distingue eso, el
+vídeo no se alarga ni un cuadro, y el bucle cierra exacto por construcción.
+
+### El fondo es parte del dibujo, no del tema
+
+Jose: *«los vídeos salen según el tema que tiene la app, ¿eso está bien? ¿o
+debemos estandarizarlo? ¿qué pasa si las personas no quieren el vídeo con el
+tema oscuro pero sí la app con ese tema?»*
+
+**Ninguna de las dos, y no es cuestión de gusto: era un bug.** El borrador
+no borra — pinta del color del fondo, y ese color queda **guardado dentro
+del trazo**. Así que:
+
+- Estandarizar el vídeo a un tema fijo rompería la mitad de los dibujos.
+- Seguir el tema de quien mira ya rompía el enlace `?view=`: si Ana dibujaba
+  en oscuro y tú abrías su enlace en claro, sus borrados salían como
+  rayones oscuros atravesando el dibujo.
+
+Ahora el fondo **se congela con el primer trazo** y de ahí manda él: lienzo,
+`.png`, vídeo, replay, miniatura y enlace usan el mismo. Un dibujo se ve
+como se dibujó, lo mire quien lo mire.
+
+Eso contesta la pregunta: tema oscuro en la app y vídeo claro se puede,
+pero **dibujando en claro**, no cambiando el tema después. Cambiar el fondo
+de un dibujo ya hecho no es un ajuste, es repintarlo.
+
+### Y el bug del tema que reportó
+
+*«Al cambiar de tema, si ya hemos dibujado algo, el dibujo desaparece por un
+segundo y solo luego de mover algo en la app aparece.»*
+
+`applyTheme` limpiaba el lienzo y pintaba el fondo, y ahí se quedaba: los
+trazos no los repintaba nadie. **La duplicación de siempre**: treinta líneas
+más arriba, el cambio de tema *del sistema* ya llamaba a `redibujar()`, que
+hace las tres cosas. Dos sitios haciendo lo mismo y uno mal. Ahora los dos
+llaman al mismo. Cubierto en `test-tema.js`.
 
 ---
 

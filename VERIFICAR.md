@@ -91,14 +91,47 @@ Sin esto, parte de lo de abajo no puede funcionar.
 - [ ] **No tapa el ✓** al seleccionar a alguien para enviarle.
 - [ ] En la bandeja **solo** sale si quien te escribió es amigo tuyo.
 
-## 🟡 El video
+## 🔴 El vídeo — motor nuevo el 2026-12-01, esto es lo más importante que probar
+
+El vídeo ya no se graba: se calcula cuadro a cuadro. Aquí lo medí y sale
+perfecto incluso bloqueando el hilo 1,2 s a propósito, pero **eso fue en
+Chromium de Linux**. En tu Mac y sobre todo en tu iPhone/iPad hace falta
+confirmarlo tú.
+
+- [ ] **Ningún parón.** Míralo entero: ni un solo momento congelado. Este es
+      el que fallaba tres veces seguidas.
+- [ ] **Se abre en el visor de fotos del iPhone** y en WhatsApp. El MP4 lo
+      escribe la app a mano, así que esto es lo que más podría salir mal: si
+      el archivo no abriera en algún sitio, **mándamelo y lo mido**.
+- [ ] **El botón dice `.MP4`** y el archivo que baja es `.mp4`.
+- [ ] **Súbelo a TikTok o a Reels y déjalo repetirse dos vueltas**: al
+      volver al principio, los colores del logo deben **seguir**, no saltar.
+- [ ] La barra de progreso **se mueve** mientras exporta, y puedes tocar la
+      app sin estropear el vídeo.
+- [ ] Un dibujo largo (más de un minuto) sale acortado, no entero.
+
+## 🟡 El vídeo — lo de siempre
 
 - [ ] Save → Video replay. Debe salir **vertical, 1080×1920**.
 - [ ] **Sin franja oscura** abajo: el dibujo llega hasta el borde.
-- [ ] Tu `@usuario` y "Hecho con SketchSend" abajo a la izquierda, legibles.
-- [ ] Los colores del logo **se mueven** a lo largo del video.
-- [ ] Un dibujo largo (más de 10 s) sale **acortado**, no entero.
-- [ ] Se abre bien en el visor de fotos del teléfono.
+- [ ] Tu `@usuario` y el logo arriba a la izquierda, legibles.
+- [ ] Los colores del logo **se mueven** a lo largo del vídeo.
+
+## 🟡 El fondo del dibujo — nuevo el 2026-12-01
+
+- [ ] Ponte la app en **oscuro**, dibuja algo, **borra un trozo** con el
+      borrador, y cambia a **claro**. El dibujo debe quedarse con su fondo
+      oscuro y el borrado **no** debe verse como una raya.
+- [ ] Exporta ese dibujo en `.png` y en vídeo: los dos con fondo oscuro.
+- [ ] Copia su enlace y ábrelo en otra ventana con la app en **claro**:
+      debe verse igual que en tu pantalla, con fondo oscuro.
+- [ ] **Limpia el lienzo** y empieza otro: ahora sí debe coger el tema que
+      tengas puesto.
+
+## 🟡 Cambiar de tema con un dibujo hecho — nuevo el 2026-12-01
+
+- [ ] Dibuja algo y cambia dark/light. **El dibujo no debe desaparecer**
+      ni un instante. Era lo que reportaste.
 
 ## 🟡 Ajustes
 
