@@ -98,6 +98,80 @@ que el que sobrevive es el de la raíz.
 
 ---
 
+## ✅ 2026-12-01 (tarde) — el enlace `?view=`, mirándolo de verdad
+
+Jose abrió un enlace suyo en el móvil y en el ordenador y encontró cinco
+cosas. Tres eran fallos de verdad.
+
+### La regla del logo: la marca va donde el dibujo viaja SOLO
+
+Jose: *«dentro del link ya hay un logo con animación arriba en la ventana,
+entonces poner 2 es mucho, así que la regla es solo un logo; si ya está
+arriba el principal, entonces el de dentro del dibujo no va».*
+
+Tiene razón, y me corrige a mí: yo había metido la firma en el enlace
+porque él había pedido antes que el enlace y la descarga se parecieran. Era
+la conclusión equivocada de una petición correcta.
+
+**La regla buena:** el vídeo acaba en TikTok sin nada alrededor, así que
+ahí la marca hace falta. El enlace se abre dentro de una página que ya pone
+SketchSend arriba, así que ahí solo le quita sitio al dibujo.
+
+### El idioma no era ninguna de las tres opciones, y era peor
+
+Era *lo que esa persona hubiera elegido alguna vez en la app* y, si nunca
+había elegido, **inglés a secas**. O sea que todo el que abría SketchSend
+por primera vez lo veía en inglés — y el enlace de un dibujo es justo por
+donde llega la gente nueva. Compartiendo en español, se pierden en la
+primera pantalla. Ahora manda lo elegido; si no hay nada elegido, el idioma
+del aparato de quien abre.
+
+### Dos pestañas y sin vuelta atrás
+
+*«Cuando doy clic en el botón de un link, la página se cambia a la app y
+también se abre una página de la app aparte… tampoco podemos ir atrás.»*
+
+El botón hacía `location.href`, una navegación de verdad:
+
+1. La app está instalada y el manifest la declara `standalone`. Android
+   captura las navegaciones a una dirección dentro de una app instalada y
+   la abre en su propia ventana: de ahí las dos.
+2. Esa ventana no tiene botón de atrás — eso *es* `standalone`.
+
+Y no hacía falta: el visor es una capa ENCIMA de la app, en la misma
+página. Ahora se quita la capa y se cambia la dirección con `pushState`.
+
+### El dibujo diminuto en el ordenador
+
+El dibujo es vertical y la pantalla apaisada; apilando cabecera, dibujo y
+botón, al dibujo le quedaba lo que sobrara. Lo que sobra en una pantalla
+ancha es ANCHO. Con el texto en una columna al lado: del ~35% del alto al
+**93%**.
+
+De paso, dos defectos vistos al mirarlo: la línea del tiempo salía centrada
+mientras el resto iba a la izquierda (dos reglas CSS del mismo peso, ganaba
+la de abajo), y al agrupar los textos el botón se subía arriba en el móvil.
+
+Cubierto por `test-visor-enlace.js`.
+
+---
+
+## 📝 Anotado el 2026-12-01 — dos publicadores peleándose
+
+Cada push a `main` dispara DOS despliegues de GitHub Pages: el de
+`.github/workflows/deploy.yml` y el automático de Pages. El 2026-12-01 el
+primero falló —por un fallo pasajero de GitHub, no del repo: *«Fetching
+artifact metadata failed… re-run at a later time»*— y el segundo publicó el
+mismo commit sin problema.
+
+No rompe nada, pero **deja una ✗ roja que hace dudar de si se publicó**, y
+dos publicadores del mismo commit se pisan. Hay que quedarse con uno. Cuál
+depende de cómo esté configurado Pages (por rama o por Actions), y esa
+parte de la API no se puede leer desde la caja de pruebas: lo tiene que
+mirar Jose en Settings → Pages.
+
+---
+
 ## ✅ 2026-12-01 — el vídeo, de una vez por todas
 
 Jose, con un vídeo medido en la mano: *«hay que arreglar eso de una vez por

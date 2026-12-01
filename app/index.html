@@ -1391,13 +1391,21 @@
       gap:12px; overflow:hidden;
     }
     #viewer-screen.activo { display:flex; animation:aparecer 0.35s ease; }
+    /* En vertical no es una caja: sus hijos suben al mismo flex que el
+       dibujo. Pero entonces el orden lo manda el HTML, donde el botón va
+       ANTES del dibujo para poder agruparlo con la cabecera en pantalla
+       ancha — y en el móvil salía arriba, encima del dibujo. Por eso el
+       orden visual se fija aquí: cabecera, dibujo, botón. */
+    #viewer-lado { display:contents; }
+    #viewer-header { order:1; }
+    #viewer-main   { order:2; }
+    #viewer-cta    { order:3; }
     /* Todo el bloque de cabecera va a la izquierda: logo, slogan, quién
        lo dibujó y cuánto le queda. El margin-inline:auto que .titulo trae
        de la regla compartida hay que anularlo o el logo se iría al centro
        mientras el resto queda a la izquierda. */
     #viewer-header { width:100%; flex-shrink:0; text-align:left; }
     #viewer-header .titulo { margin-inline:0; }
-    #viewer-expira { justify-content:flex-start; }
     /* Denunciar: discreto a propósito. Tiene que estar siempre al alcance
        sin disputarle la atención al botón principal. */
     #viewer-report {
@@ -1408,9 +1416,14 @@
     #viewer-report:hover { border-color:var(--danger); color:var(--danger); }
     #viewer-context { font-size:0.72rem; color:var(--muted); margin-top:2px; }
     /* Cuánto le queda al dibujo antes de desaparecer. */
+    /* A la izquierda como el resto de la cabecera. Había dos reglas
+       diciendo cosas distintas —`flex-start` arriba y `center` aquí— con el
+       mismo peso, así que ganaba esta y la línea del tiempo salía centrada
+       mientras el logo y el nombre iban a la izquierda. Se ve en la captura
+       que mandó Jose. Ahora lo dice un solo sitio. */
     #viewer-expira {
       margin-top:6px; font-size:0.72rem; color:var(--muted);
-      display:none; align-items:center; justify-content:center; gap:5px;
+      display:none; align-items:center; justify-content:flex-start; gap:5px;
     }
     #viewer-expira b { color:var(--accent2); font-weight:700; font-variant-numeric:tabular-nums; }
     /* Zona central: ocupa el alto sobrante y centra su contenido. */
@@ -1449,6 +1462,53 @@
     #viewer-loading { color:var(--muted); font-size:0.95rem; animation:pulse 1.5s infinite; }
     #viewer-expired { color:var(--danger); font-size:0.95rem; text-align:center; }
 
+    /* ══ PANTALLA ANCHA: TODO A UN LADO, EL DIBUJO ENTERO ══
+
+       Jose, viendo el enlace en el ordenador: «ya que el canvas no se puede
+       hacer más ancho por la escala y proporción que lleva, movamos los
+       botones y textos a un lado, tanto los de arriba con el tiempo como
+       los de abajo, para que el canvas se expanda y ocupe todo el alto de
+       la pantalla».
+
+       Tiene razón y la razón es geométrica: el dibujo es vertical y la
+       pantalla es apaisada. Apilando cabecera, dibujo y botón en columna,
+       el alto que le queda al dibujo es el que sobra de los otros dos, así
+       que en su captura el dibujo ocupaba un tercio de la pantalla con
+       negro a los lados. Lo que sobra en una pantalla ancha es ANCHO, no
+       alto: poniendo el texto en una columna al lado, el dibujo se queda
+       con el alto entero y crece todo lo que la proporción le permite.
+
+       A partir de 900px de ancho y solo si la ventana es apaisada: en una
+       tableta de pie, la columna sigue siendo lo correcto. */
+    @media (min-width:900px) and (orientation:landscape) {
+      #viewer-screen {
+        flex-direction:row; align-items:stretch; gap:40px;
+        padding:28px 40px;
+      }
+      /* La columna de texto: cabecera arriba, botón abajo, todo junto y
+         alineado a la izquierda. Ancho fijo para que el dibujo se quede
+         con el resto. */
+      #viewer-lado {
+        width:min(360px, 32vw); flex-shrink:0; order:1;
+        display:flex; flex-direction:column; justify-content:center; gap:22px;
+      }
+      /* Dentro de la columna sí vale el orden del HTML: cabecera y debajo
+         el botón. El `order` del móvil no se hereda porque aquí el padre
+         de los dos es `#viewer-lado`, no la pantalla. */
+      #viewer-main { order:2; }
+      #viewer-header { margin:0; }
+      #viewer-main { flex:1; min-width:0; height:100%; }
+      /* Aquí el dibujo manda: todo el alto, y el ancho que su proporción
+         pida. */
+      #viewer-canvas { max-height:100%; max-width:100%; }
+      #viewer-cta { width:100%; max-width:none; align-items:flex-start; }
+      #viewer-hint { text-align:left; max-width:none; }
+      #viewer-reply-btn { width:100%; }
+      /* Avatar y nombre suben a la columna: pegados al dibujo le robaban
+         alto justo a lo que queremos agrandar. */
+      #viewer-sender { align-self:flex-start; }
+    }
+
     @media (max-width:600px) {
       #viewer-screen { padding:10px 12px calc(12px + env(safe-area-inset-bottom)); gap:10px; }
       #viewer-header .titulo { font-size:1rem; }
@@ -1467,15 +1527,25 @@
 <!-- ══ SPLASH SCREEN ══ -->
 <!-- ── VIEWER PÚBLICO — se muestra cuando llegan con ?view=SKETCHID ── -->
 <div id="viewer-screen">
-  <div id="viewer-header">
-    <div class="titulo" style="font-size:1.3rem;">SketchSend ✏️</div>
-    <div id="viewer-context">Every message is a drawing</div>
-    <div id="viewer-sender" style="display:none;">
-      <img id="viewer-avatar" src="" alt="">
-      <span id="viewer-drawing-by">Drawing by </span><span id="viewer-from">...</span>
+  <!-- Cabecera y llamada a la acción viven en el MISMO contenedor para
+       poder mandarlos juntos a un lado en una pantalla ancha. En vertical
+       `#viewer-lado` no es nada: display:contents deja a sus hijos donde
+       estaban, así que el móvil no se entera de que existe. -->
+  <div id="viewer-lado">
+    <div id="viewer-header">
+      <div class="titulo" style="font-size:1.3rem;">SketchSend ✏️</div>
+      <div id="viewer-context">Every message is a drawing</div>
+      <div id="viewer-sender" style="display:none;">
+        <img id="viewer-avatar" src="" alt="">
+        <span id="viewer-drawing-by">by </span><span id="viewer-from">...</span>
+      </div>
+      <div id="viewer-expira">⏳ <span id="viewer-expira-txt"></span></div>
+      <button id="viewer-report" style="display:none;">⚑ <span id="lbl-viewer-report">Report</span></button>
     </div>
-    <div id="viewer-expira">⏳ <span id="viewer-expira-txt"></span></div>
-    <button id="viewer-report" style="display:none;">⚑ <span id="lbl-viewer-report">Report</span></button>
+    <div id="viewer-cta" style="display:none;">
+      <button id="viewer-reply-btn" style="animation:viewerPulse 4s ease infinite;">✏️ Send your own drawing</button>
+      <div id="viewer-hint">Create a free account and start drawing.</div>
+    </div>
   </div>
   <div id="viewer-main">
     <div id="viewer-loading">Loading drawing... ✏️</div>
@@ -1484,10 +1554,6 @@
       ⏳ This drawing has expired or doesn't exist.<br>
       <a href="./" style="color:var(--accent2);margin-top:8px;display:inline-block;">Go to SketchSend →</a>
     </div>
-  </div>
-  <div id="viewer-cta" style="display:none;">
-    <button id="viewer-reply-btn" style="animation:viewerPulse 4s ease infinite;">✏️ Send your own drawing</button>
-    <div id="viewer-hint">Create a free account and start drawing. It's quick!</div>
   </div>
 </div>
 
@@ -2245,7 +2311,7 @@ const I18N = {
     reto_prompt: 'Hoy: dibuja ',
     sin_senal: 'Sin conexión',
     senal_vuelve: 'Conexión restablecida',
-    viewer_drawing_by: 'Dibujo de', viewer_tagline: 'Cada mensaje es un dibujo', viewer_cta: '✏️ Envía tu propio dibujo', viewer_hint: 'Crea una cuenta gratis y empieza a dibujar. ¡Es rápido!', viewer_loading: 'Cargando dibujo... ✏️', viewer_expired: '⏳ Este dibujo expiró o no existe.',
+    viewer_drawing_by: 'de', viewer_tagline: 'Cada mensaje es un dibujo', viewer_cta: '✏️ Envía tu propio dibujo', viewer_hint: 'Crea una cuenta gratis y empieza a dibujar.', viewer_loading: 'Cargando dibujo... ✏️', viewer_expired: '⏳ Este dibujo expiró o no existe.',
   },
   en: {
     welcome: 'Welcome', welcome_sub: 'Enter your name and email to get started',
@@ -2444,11 +2510,37 @@ const I18N = {
     reto_prompt: 'Today: draw ',
     sin_senal: 'No connection',
     senal_vuelve: 'Back online',
-    viewer_drawing_by: 'Drawing by', viewer_tagline: 'Every message is a drawing', viewer_cta: '✏️ Send your own drawing', viewer_hint: 'Create a free account and start drawing. It\'s quick!', viewer_loading: 'Loading drawing... ✏️', viewer_expired: '⏳ This drawing has expired or doesn\'t exist.',
+    viewer_drawing_by: 'by', viewer_tagline: 'Every message is a drawing', viewer_cta: '✏️ Send your own drawing', viewer_hint: 'Create a free account and start drawing.', viewer_loading: 'Loading drawing... ✏️', viewer_expired: '⏳ This drawing has expired or doesn\'t exist.',
   }
 };
 
-let lang = ls.get('ss_lang') || 'en';
+/* QUÉ IDIOMA SE USA, Y POR QUÉ IMPORTA MÁS DE LO QUE PARECE.
+
+   Jose: «¿el link que se envía lleva el idioma según el usuario que lo
+   hizo, según el que lo recibió o según el dispositivo que tiene el
+   usuario que lo abre? Debería por la última opción».
+
+   Tiene razón, y hasta ahora no era ninguna de las tres: era lo que esa
+   persona hubiera elegido ALGUNA VEZ en la app y, si no había elegido
+   nunca, inglés a secas.
+
+   O sea que todo el que abría SketchSend por primera vez —el enlace de un
+   dibujo incluido, que es por donde llega la gente nueva— lo veía en
+   inglés, estuviera donde estuviera. Compartiendo en español, eso es
+   perder a quien llega en la primera pantalla.
+
+   Ahora: lo que la persona haya elegido manda; si no ha elegido nada, el
+   idioma de SU aparato; y si no se puede saber, inglés. El idioma de quien
+   dibujó no pinta nada, que es lo correcto: el texto que rodea al dibujo es
+   para quien lo está mirando. */
+function idiomaDelAparato() {
+  try {
+    const l = navigator.languages && navigator.languages.length
+            ? navigator.languages[0] : navigator.language;
+    return String(l || '').toLowerCase().startsWith('es') ? 'es' : 'en';
+  } catch (e) { return 'en'; }
+}
+let lang = ls.get('ss_lang') || idiomaDelAparato();
 function t(key) { return I18N[lang][key] || I18N['en'][key] || key; }
 
 /* HTML escape — usar siempre que datos de Firestore / usuario entren en innerHTML */
@@ -8920,10 +9012,23 @@ if ('serviceWorker' in navigator) {
         cc.scale(devicePixelRatio, devicePixelRatio);
         cc.lineCap = 'round'; cc.lineJoin = 'round';
 
-        /* La firma, a un tamaño proporcional al lienzo: el mismo 32% de
-           ancho que en el vídeo, para que se vean igual. */
-        const escFirma = Math.max(0.7, (cssW * 0.32) / 190);
-        const firmas = prepararFirmaVideo(escFirma, senderName);
+        /* AQUÍ NO VA FIRMA. UN LOGO, NO DOS.
+
+           La llevaba, a juego con el vídeo, porque Jose había pedido que el
+           enlace y la descarga se parecieran. Pero al verlo funcionando se
+           dio cuenta de que en el enlace sobra: «dentro del link ya hay un
+           logo con animación arriba en la ventana, entonces poner 2 es
+           mucho, así que la regla es solo un logo; si ya está arriba el
+           principal, entonces el de dentro del dibujo no va».
+
+           Y es lo correcto, y no contradice lo de antes: la firma existe
+           para que el dibujo lleve la marca ADONDE VAYA SOLO. El vídeo que
+           se descarga acaba en TikTok sin nada alrededor, así que ahí la
+           necesita. El enlace se abre dentro de una página que ya pone
+           SketchSend y «de @quien» arriba; repetirlo encima del dibujo solo
+           le quita sitio al dibujo.
+
+           Dicho de otra forma: la marca va donde el dibujo viaja solo. */
 
         const dur = comp[comp.length - 1].tRel;
         let siguiente = 0, t0 = 0;
@@ -8947,7 +9052,6 @@ if ('serviceWorker' in navigator) {
           ctx.fillStyle = fondo;
           ctx.fillRect(0, 0, cssW, cssH);
           ctx.drawImage(capa, 0, 0, cssW, cssH);
-          if (firmas) pintarFirmaVideo(ctx, firmas, ahora);
 
           if (transcurrido > dur + 1500) { loop(strokes); return; }
           rafFirma = requestAnimationFrame(cuadro);
@@ -8958,22 +9062,68 @@ if ('serviceWorker' in navigator) {
 
       loop(d.strokes || []);
 
-      /* Botón responder → lleva al login con ?reply=VIEWID para retomar */
+      /* EL BOTÓN NO NAVEGA. Y ESA ES TODA LA CORRECCIÓN.
+
+         Jose: «cuando doy clic en el botón de un link, la página se cambia
+         a la app y también se abre una página de la app aparte, entonces
+         terminamos con 2 páginas de la app y el link desapareció, tampoco
+         podemos ir atrás porque no permite y no podemos regresar al link».
+
+         Hacía `location.href = getBaseUrl()`, o sea una navegación de
+         verdad. Dos consecuencias, las dos suyas:
+
+         1. LA SEGUNDA PESTAÑA. La app está instalada en su teléfono y
+            `manifest.json` la declara `standalone`. Android captura las
+            navegaciones a una dirección que cae dentro de una app
+            instalada y la abre en su propia ventana: de ahí las dos.
+
+         2. NO SE PUEDE VOLVER. Esa ventana propia no tiene botón de atrás
+            —eso es lo que significa `standalone`—, así que el dibujo que
+            estaba mirando se queda inalcanzable.
+
+         Y la navegación no hacía falta para nada: el visor es una capa
+         ENCIMA de la app, en la misma página. La app ya arrancó por debajo
+         mientras él veía el dibujo. Basta con quitar la capa.
+
+         Con `pushState` la dirección cambia igual —sigue pudiendo
+         recargar, y compartir el enlace de la app— pero sin navegar: ni
+         pestaña nueva, ni ventana de Android, y el botón de atrás devuelve
+         el dibujo, que es lo que cualquiera espera. */
       document.getElementById('viewer-reply-btn').addEventListener('click', () => {
         if (window.posthog) posthog.capture('viewer_reply_clicked', { sketchId: viewId });
-        active = false;
-        timers.forEach(clearTimeout);
-        screen.classList.remove('activo');
-        /* Si ya hay sesión, entrar directo. Antes se llamaba a
-           mostrarLogin() sin comprobarlo, así que a quien ya estaba dentro
-           se le pedía el correo otra vez al abrir un enlace. Navegar deja
-           que el arranque normal decida, en vez de duplicar esa lógica. */
-        if (auth && auth.currentUser) {
-          location.href = getBaseUrl();
+        cerrarVisor(true);
+      });
+
+      /* Atrás → vuelve el dibujo. Adelante → vuelve la app. */
+      window.addEventListener('popstate', () => {
+        const hayVista = new URLSearchParams(location.search).get('view');
+        if (hayVista === viewId) {
+          if (!screen.classList.contains('activo')) {
+            screen.classList.add('activo');
+            active = true;
+            loop(d.strokes || []);
+          }
         } else {
-          mostrarLogin();
+          cerrarVisor(false);
         }
       });
+
+      function cerrarVisor(empujar) {
+        active = false;
+        timers.forEach(clearTimeout);
+        cancelAnimationFrame(rafFirma);
+        screen.classList.remove('activo');
+        /* Se cambia la dirección SIN navegar, para que atrás traiga el
+           dibujo de vuelta. Si el navegador no deja, no pasa nada: lo que
+           importa es que la app ya está delante. */
+        if (empujar) {
+          try { history.pushState({ ss: 'app' }, '', getBaseUrl()); } catch (e) { /* da igual */ }
+        }
+        /* Quien ya tiene sesión encuentra la app debajo, ya arrancada. A
+           quien no, se le enseña el login — sin pedirle el correo a quien
+           ya estaba dentro, que era el fallo de antes. */
+        if (!(auth && auth.currentUser)) mostrarLogin();
+      }
 
     }).catch(err => {
       loadingEl.textContent = '⚠️ Error cargando el dibujo.';
