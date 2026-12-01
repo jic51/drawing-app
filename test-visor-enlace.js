@@ -118,6 +118,9 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
       const cta = document.getElementById('viewer-cta').getBoundingClientRect();
       return {
         pct: Math.round(cj.height / innerHeight * 100),
+        /* Cuánto hay entre donde acaba el texto y donde empieza el dibujo. */
+        hueco: Math.round(cj.left - Math.max(cab.right, cta.right)),
+        mismoAncho: Math.abs(cab.width - cta.width) < 2,
         /* En fila, el texto está AL LADO: el dibujo empieza a su derecha. */
         textoAlLado: cab.right <= cj.left + 1 && cta.right <= cj.left + 1,
         /* En columna, el botón va DEBAJO del dibujo, no encima. */
@@ -133,6 +136,14 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
         { porcentaje: r.pct, minimo: v.minPct });
     if (v.fila) {
       chk(r.textoAlLado, `[${v.nombre}] el texto y el botón están AL LADO del dibujo`, r);
+      /* Jose: «mueve los datos del link más cerca del dibujo, parecen
+         peleados». Las dos mitades centraban su contenido, así que entre
+         ellos quedaba medio ancho de pantalla vacío. */
+      chk(r.hueco <= 80,
+          `[${v.nombre}] el texto está PEGADO al dibujo, no al otro extremo`,
+          { huecoPx: r.hueco });
+      chk(r.mismoAncho,
+          `[${v.nombre}] el botón mide lo mismo que el bloque de texto`, r);
     } else {
       chk(r.botonDebajo, `[${v.nombre}] el botón sigue DEBAJO del dibujo, no encima`, r);
     }

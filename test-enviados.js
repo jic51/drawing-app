@@ -159,6 +159,40 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
   chk(emojis.length === 0,
       'ni las sugerencias ni las preguntas del día llevan emojis', emojis.slice(0, 4));
 
+  /* ── 5. CADA PESTAÑA ENSEÑA LO SUYO, Y SOLO LO SUYO ────────────────
+     Jose, con dos capturas: «se ven las dos pestañas de enviados y
+     recibidos pero no cambia nada en el contenido».
+
+     La lógica estaba bien —ponía `hidden` en una y lo quitaba de la otra—,
+     pero `hidden` esconde porque el NAVEGADOR trae un
+     `[hidden]{display:none}`, y cualquier regla nuestra le gana. Con
+     `.inbox-body { display:flex }` el atributo dejaba de hacer nada y las
+     dos listas salían a la vez, apiladas, iguales en las dos pestañas. */
+  const pestanas = await p.evaluate(() => {
+    const ib = document.getElementById('inbox-body');
+    const ob = document.getElementById('outbox-body');
+    const ver = el => getComputedStyle(el).display !== 'none';
+    const medir = () => ({ recibidos: ver(ib), enviados: ver(ob) });
+    cambiarPestana('recibidos'); const enRecibidos = medir();
+    cambiarPestana('enviados');  const enEnviados  = medir();
+    cambiarPestana('recibidos'); const devuelta    = medir();
+    /* Y que la regla valga para TODA la app, no solo aquí. */
+    const d = document.createElement('div');
+    d.style.display = 'flex'; d.hidden = true; document.body.appendChild(d);
+    const escondeSiempre = getComputedStyle(d).display === 'none';
+    d.remove();
+    return { enRecibidos, enEnviados, devuelta, escondeSiempre };
+  });
+
+  chk(pestanas.enRecibidos.recibidos && !pestanas.enRecibidos.enviados,
+      'en «Recibidos» solo se ve la lista de recibidos', pestanas.enRecibidos);
+  chk(pestanas.enEnviados.enviados && !pestanas.enEnviados.recibidos,
+      'en «Enviados» solo se ve la lista de enviados', pestanas.enEnviados);
+  chk(pestanas.devuelta.recibidos && !pestanas.devuelta.enviados,
+      'y al volver a «Recibidos» tampoco se quedan las dos', pestanas.devuelta);
+  chk(pestanas.escondeSiempre,
+      'el atributo `hidden` esconde aunque haya un display puesto a mano');
+
   const propios = erroresDeLaApp(errs);
   chk(propios.length === 0, 'sin errores de la app', propios);
 
