@@ -28,9 +28,37 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
   await p.goto(SITIO.pagina('app/index.html'));
   await p.waitForTimeout(2400);
 
+  /* ── 0. A UN INVITADO NO LE SALEN ──────────────────────────────────
+     Desde R2 se puede dibujar sin cuenta, y quien llega así —muchas veces
+     desde el enlace de un amigo— viene a dibujar. Tres pantallas de
+     explicación encima del lienzo son justo la fricción que R2 quita; y
+     además TAPABAN el lienzo: con ellas abiertas no se podía ni dibujar.
+
+     Se comprueba antes de nada, porque al arrancar sin sesión la app entra
+     en modo invitado ella sola. */
+  const alInvitado = await p.evaluate(async () => {
+    try { localStorage.removeItem('ss_primera_vez_v1'); } catch (e) {}
+    const invitado = modoInvitado;
+    mostrarPrimeraVez();
+    await new Promise(r => setTimeout(r, 250));
+    return {
+      invitado,
+      salio: !!document.getElementById('primera-vez'),
+      /* Y no se marca como vista, para que salga entera al entrar. */
+      marcada: localStorage.getItem('ss_primera_vez_v1') === '1',
+    };
+  });
+  chk(alInvitado.invitado, 'sin sesión la app arranca en modo invitado', alInvitado);
+  chk(!alInvitado.salio, 'a un invitado NO le salen las tres pantallas', alInvitado);
+  chk(!alInvitado.marcada,
+      'y no se marcan como vistas: le saldrán enteras al entrar', alInvitado);
+
   await p.evaluate(() => {
     document.querySelectorAll('#splash-screen,#auth-screen').forEach(e => { e.style.display='none'; });
     document.getElementById('app').style.display = 'flex';
+    /* Entrar de verdad: con cuenta, las pantallas SÍ salen. */
+    modoInvitado = false;
+    document.body.classList.remove('invitado');
     usuario = 'jose';
     setupCanvas();
   });
