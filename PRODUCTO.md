@@ -117,7 +117,8 @@ Si se tocan, es otro producto:
 | **Avisos** | FCM; en iOS hace falta instalarla en la pantalla de inicio | ✅ |
 | **Borrar tu cuenta** | Borra todo y **dice si algo no se pudo borrar** en vez de mentir | ✅ |
 | **Dos idiomas** | Español e inglés, con prueba que caza textos a medio traducir | ✅ |
-| **Primera vez** | Tres pantallas, saltables; la última enseña la pregunta de hoy | ✅ |
+| **Primera vez** | Tres pantallas, saltables; la última enseña la pregunta de hoy. No salen a quien aún no tiene cuenta | ✅ |
+| **Dibujar sin cuenta** | Se abre el lienzo, no el login. La cuenta se pide al enviar, y el dibujo sobrevive al registro | ✅ |
 
 ### 5.7 La landing
 
@@ -155,7 +156,7 @@ correo. ✅
 | # | Qué | Por qué bloquea |
 |---|-----|-----------------|
 | **E1** | **La amistad no se comprueba al enviar** — solo en el cliente | Cualquiera con tu uid puede mandarte un dibujo saltándose el navegador. Pide IDs `uidA_uidB` y migrar datos vivos: es el de más riesgo |
-| **R2** | **Hay que crear cuenta antes de poder dibujar** | Alguien le dijo a Jose que «dar tantos clics le dio pereza» y no la abrió. Hoy son: 3 s de splash forzados → login → Google o correo → elegir nombre → por fin el lienzo |
+
 
 ### 🟡 Antes de que haya gente de verdad
 

@@ -382,6 +382,18 @@
     .hbtn.danger { border-color:rgba(239,68,68,0.3); color:var(--danger); }
     .hbtn.danger:hover { border-color:var(--danger); background:rgba(239,68,68,0.1); }
     .uinfo { display:flex; align-items:center; gap:8px; }
+
+    /* ══ MODO INVITADO — dibujar sin cuenta ══
+       Lo que necesita una cuenta no se enseña deshabilitado, se quita.
+       Un botón apagado es una promesa rota en pantalla; lo que no está no
+       distrae de lo único que se puede hacer aquí, que es dibujar. */
+    body.invitado .uinfo,
+    body.invitado #inbox-btn,
+    body.invitado #inbox-btn-mob,
+    body.invitado #carousel { display:none !important; }
+    body.invitado #entrar-btn { display:inline-flex; }
+    #entrar-btn { display:none; }
+    body.invitado .clabel { color:var(--muted); font-size:0.78rem; }
     .avatar { width:30px; height:30px; border-radius:50%; border:2px solid var(--accent); object-fit:cover; }
     .uname { font-weight:600; font-size:0.85rem; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
@@ -1611,6 +1623,11 @@
 
 <!-- ══ PANTALLA DE LOGIN ══ -->
 <div id="auth-screen">
+  <!-- R2: si alguien llega aquí desde el lienzo y se arrepiente, tiene que
+       poder volver. Sin esto, pedir la cuenta al enviar sería cambiar un
+       muro al principio por una trampa en medio. Solo sale si venía
+       dibujando. -->
+  <button id="volver-lienzo" style="display:none;align-self:flex-start;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:20px;padding:6px 14px;font-family:var(--sans);font-size:0.78rem;cursor:pointer;margin-bottom:6px;">← <span id="lbl-volver-lienzo">Seguir dibujando</span></button>
   <div class="titulo" id="titulo-fantasma">SketchSend ✏️</div>
   <p class="tagline" id="lbl-tagline">Cada mensaje es un dibujo</p>
   <div class="card" style="gap:14px;">
@@ -1686,6 +1703,7 @@
         <span class="inbox-badge" id="inbox-badge" style="display:none;">0</span>
       </button>
       <div class="hdr-space"></div>
+      <button class="hbtn" id="entrar-btn">Entrar</button>
       <div class="uinfo">
         <img id="av" class="avatar" src="" alt="">
         <span id="uname" class="uname"></span>
@@ -2268,6 +2286,12 @@ const I18N = {
     loading: 'Cargando…', creating: 'Creando cuenta…', entering: 'Entrando…',
     no_friends_yet: 'Todavía no tienes a nadie aquí',
     login_to_see: 'Inicia sesión para ver tus amigos',
+    inv_entrar: 'Entrar',
+    inv_volver: 'Seguir dibujando',
+    inv_strip: 'Dibuja. La cuenta se crea al enviarlo',
+    inv_enviar: 'Enviar ✉️',
+    inv_pide_cuenta: 'Crea tu cuenta y te lo mando — tu dibujo se guarda',
+    inv_recuperado: 'Aquí está tu dibujo',
     err_fill_all: 'Completa todos los campos',
     err_email_pass: 'Completa email y contraseña',
     err_username_fmt: 'Solo letras minúsculas, números y _ · mínimo 3 chars',
@@ -2473,6 +2497,12 @@ const I18N = {
     loading: 'Loading…', creating: 'Creating account…', entering: 'Logging in…',
     no_friends_yet: 'Nobody here yet',
     login_to_see: 'Log in to see your friends',
+    inv_entrar: 'Sign in',
+    inv_volver: 'Keep drawing',
+    inv_strip: 'Just draw. The account comes when you send it',
+    inv_enviar: 'Send ✉️',
+    inv_pide_cuenta: 'Create your account and it goes out — your drawing is saved',
+    inv_recuperado: 'Here is your drawing',
     err_fill_all: 'Fill in all fields',
     err_email_pass: 'Enter your email and password',
     err_username_fmt: 'Only lowercase letters, numbers and _ · minimum 3 chars',
@@ -2665,9 +2695,20 @@ function applyLang() {
   });
   const stripLabel = q('strip-label');
   if (stripLabel) {
-    const cnt = q('sel-count');
-    stripLabel.innerHTML = t('send_to') + ' <span id="sel-count" style="color:var(--accent2)">' + (cnt ? cnt.textContent : '') + '</span>';
+    /* Sin cuenta no hay a quién enviar, así que «Enviar a» no dice nada.
+       Ahí la franja explica qué pasa al darle al botón. Sin esto el
+       cambio de idioma pisaba el texto del modo invitado. */
+    if (typeof modoInvitado !== 'undefined' && modoInvitado) {
+      stripLabel.textContent = t('inv_strip');
+    } else {
+      const cnt = q('sel-count');
+      stripLabel.innerHTML = t('send_to') + ' <span id="sel-count" style="color:var(--accent2)">' + (cnt ? cnt.textContent : '') + '</span>';
+    }
   }
+  const entrarLbl = q('entrar-btn');
+  if (entrarLbl) entrarLbl.textContent = t('inv_entrar');
+  const volverLbl = q('lbl-volver-lienzo');
+  if (volverLbl) volverLbl.textContent = t('inv_volver');
 
   // ── Modal guardar ──
   const modalH = document.querySelector('#modal h3');
@@ -3515,7 +3556,139 @@ async function mostrarApp(nombre, fotoUrl) {
   }
 }
 
+/* ══════════════════════════════════════════════════════
+   R2 — DIBUJAR SIN CUENTA
+   ────────────────────────────────────────────────────
+   Un amigo de Jose abrió la app, vio que había que registrarse y la cerró:
+   «dar tantos clics le dio pereza». El camino era splash de 3 s → login →
+   Google o correo → elegir nombre → por fin el lienzo. Cinco pantallas
+   antes de poder hacer lo único que la app hace.
+
+   Y el peor sitio donde ocurría es el que más importa: el enlace `?view=`
+   es por donde llega la gente nueva. Veían el dibujo de un amigo, tocaban
+   «responder» y se encontraban un muro.
+
+   AHORA: sin sesión se abre EL LIENZO. La cuenta se pide al ENVIAR, que es
+   la primera acción que de verdad la necesita —hace falta saber quién la
+   manda y a quién—. Para entonces ya dibujaron algo, así que registrarse
+   deja de ser un peaje y pasa a ser el último paso de algo empezado.
+
+   LA PIEZA QUE LO HACE POSIBLE es `guardarBorrador`. Sin ella esto sería
+   peor que antes: pedir la cuenta después de dibujar y perder el dibujo
+   por el camino es una estafa. El enlace mágico del correo SE LLEVA LA
+   PÁGINA ENTERA, así que el dibujo tiene que estar guardado fuera de la
+   memoria. Por eso va a `localStorage` antes de enseñar el login y se
+   recupera al volver, venga de donde venga.
+
+   Lo que NO se toca: enviar, la bandeja, los amigos y los ajustes siguen
+   exigiendo cuenta. Y las reglas de Firestore no cambian ni una línea —
+   esto no crea usuarios anónimos ni escribe nada: un invitado solo pinta
+   píxeles en su propio navegador.
+══════════════════════════════════════════════════════ */
+let modoInvitado = false;
+
+function hayCuenta() {
+  return !!(firebaseReady && auth && auth.currentUser && usuario);
+}
+
+/* El dibujo a medias, guardado fuera de la memoria de la página. */
+const CLAVE_BORRADOR = 'ss_borrador_v1';
+
+function guardarBorrador() {
+  try {
+    if (!trazos.length) { ls.del(CLAVE_BORRADOR); return; }
+    ls.set(CLAVE_BORRADOR, JSON.stringify(trazos));
+  } catch (e) {
+    /* Si no cabe, se pierde el borrador pero NO el registro. Que falle
+       guardar no puede impedir entrar. */
+    console.warn('guardarBorrador:', e.message);
+  }
+}
+
+function recuperarBorrador() {
+  let guardado = null;
+  try { guardado = ls.get(CLAVE_BORRADOR); } catch (e) { return false; }
+  if (!guardado) return false;
+  /* Se borra ANTES de usarlo: si estos trazos reventaran algo, que no
+     vuelvan a cargarse en cada arranque y dejen la app inservible. */
+  try { ls.del(CLAVE_BORRADOR); } catch (e) {}
+  try {
+    const recuperados = JSON.parse(guardado);
+    if (!Array.isArray(recuperados) || !recuperados.length) return false;
+    trazos = recuperados;
+    pilaRedo = [];
+    currentStrokeId = trazos.reduce((m, t) => Math.max(m, t.sid || 0), 0);
+    redibujar();
+    actualizarBotones();
+    return true;
+  } catch (e) {
+    console.warn('recuperarBorrador:', e.message);
+    return false;
+  }
+}
+
+/* Guardar el dibujo y mandar al registro. Todo lo que necesita cuenta
+   pasa por aquí, para que no haya un solo camino que pierda el dibujo. */
+function pedirCuenta() {
+  guardarBorrador();
+  if (trazos.length) toast('✏️ ' + t('inv_pide_cuenta'));
+  mostrarLogin();
+  /* La salida de vuelta al lienzo solo aparece cuando se llega aquí
+     dibujando. En un arranque normal no pinta nada. */
+  const volver = document.getElementById('volver-lienzo');
+  if (volver) {
+    volver.style.display = 'inline-flex';
+    document.getElementById('lbl-volver-lienzo').textContent = t('inv_volver');
+  }
+}
+
+/* Volver al lienzo sin registrarse, con el dibujo intacto. */
+function volverAlLienzo() {
+  const volver = document.getElementById('volver-lienzo');
+  if (volver) volver.style.display = 'none';
+  modoInvitado = false;          /* para que `abrirLienzoInvitado` no se salga */
+  abrirLienzoInvitado();
+}
+
+function abrirLienzoInvitado() {
+  if (modoInvitado) return;
+  modoInvitado = true;
+  usuario = null;
+  document.body.classList.add('invitado');
+
+  ocultarTodasLasPantallas();
+  appEl.style.display = 'flex';
+  setupCanvas();
+  iniciarPromptsCanvas();
+
+  /* `applyLang` ya sabe qué poner en modo invitado, así que se le deja a
+     él en vez de repetir aquí los textos. */
+  if (typeof applyLang === 'function') applyLang();
+
+  /* Si venía de un registro a medias, el dibujo vuelve. */
+  if (recuperarBorrador()) toast('✏️ ' + t('inv_recuperado'));
+  actualizarBotones();
+
+  /* El splash se va ANTES que en el camino con sesión. Tres segundos de
+     logo son justo la fricción que esto viene a quitar. */
+  const pasado = Date.now() - (window._splashStart || 0);
+  setTimeout(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      volarAlHeader();
+      const sp = document.getElementById('splash-screen');
+      if (sp) { sp.style.opacity = '0'; sp.addEventListener('transitionend', () => sp.remove(), { once: true }); }
+    }));
+  }, Math.max(0, 900 - pasado));
+
+  if (window.posthog) posthog.capture('invitado_lienzo_abierto');
+  setTimeout(() => { if (!trazos.length) mostrarReto(); }, 1100);
+}
+
 function finalizarLogin(username, displayName, photoURL) {
+  /* Se sale del modo invitado ANTES de pintar nada, para que lo que estaba
+     escondido vuelva. */
+  modoInvitado = false;
+  document.body.classList.remove('invitado');
   usuario = username || displayName;
   /* En la cabecera sales con TU @usuario, no con tu nombre de Google.
 
@@ -3534,6 +3707,9 @@ function finalizarLogin(username, displayName, photoURL) {
   appEl.style.display = 'flex';
   setupCanvas(); buildCarousel(); cargarBandeja(); iniciarPromptsCanvas();
   arrancarPresencia(); refrescarPuntos();
+  /* El dibujo que estaba haciendo antes de registrarse. Va DESPUÉS de
+     `setupCanvas`, que limpia el lienzo, o se borraría justo al volver. */
+  if (recuperarBorrador()) toast('✏️ ' + t('inv_recuperado'));
   const elapsed = Date.now() - (window._splashStart || 0);
   const wait = Math.max(0, 3000 - elapsed);
   setTimeout(() => {
@@ -3586,7 +3762,10 @@ function finalizarLogin(username, displayName, photoURL) {
 function checkLogin() {
   if (firebaseReady) return;
   const n = ls.get('ss_user');
-  if (n) finalizarLogin(n, n, null); else mostrarLogin();
+  /* Sin Firebase tampoco se enseña el login: si el servidor no está, lo
+     que NO se puede hacer es entrar; dibujar sí. Antes esto dejaba al
+     visitante mirando un formulario que no podía funcionar. */
+  if (n) finalizarLogin(n, n, null); else abrirLienzoInvitado();
 }
 
 function doLogout() {
@@ -3641,7 +3820,8 @@ if (firebaseReady && auth) {
   auth.onAuthStateChanged(async user => {
     const splash = document.getElementById('splash-screen');
     if (!user) {
-      if (!appVisible) mostrarLogin();
+      /* R2: sin sesión se abre EL LIENZO, no el login. */
+      if (!appVisible) abrirLienzoInvitado();
       if (splash) { splash.style.opacity = '0'; splash.addEventListener('transitionend', () => splash.remove(), { once: true }); }
       return;
     }
@@ -4007,7 +4187,7 @@ let resizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (usuario) setupCanvas();
+    if (usuario || modoInvitado) setupCanvas();
   }, 200);
 });
 
@@ -4254,6 +4434,9 @@ function actualizarBotones() {
   const hay = trazos.some(t => t.tipo==='inicio');
   fbtns.classList.toggle('visible', hay && !dibujando);
   undoBtn.disabled = !hay; redoBtn.disabled = pilaRedo.length===0;
+  /* Sin cuenta no hay a quién elegir, así que el botón de enviar lo manda
+     el dibujo: en cuanto hay un trazo, hay algo que mandar. */
+  if (modoInvitado) enviarBtn.disabled = !hay;
 }
 
 /* ── BRUSH SIZE POPUP ── */
@@ -5080,6 +5263,14 @@ function yaVioLaPrimeraVez() {
 }
 
 function mostrarPrimeraVez() {
+  /* A un invitado no. Viene a dibujar —muchas veces desde el enlace de un
+     amigo— y tres pantallas de explicación encima del lienzo son
+     exactamente la fricción que R2 viene a quitar. Además tapaban el
+     lienzo: con ellas abiertas no se podía ni dibujar.
+
+     Se sale ANTES de marcarla como vista, así que sale entera la primera
+     vez que entre de verdad, cuando ya tiene algo invertido. */
+  if (modoInvitado) return;
   if (yaVioLaPrimeraVez()) return;
   /* Se marca ANTES de enseñarla: si algo falla a media pantalla, es
      preferible que no vuelva a salir nunca a que salga cada vez. */
@@ -5672,6 +5863,9 @@ function dentroDelLimiteDeEnvio() {
 
 enviarBtn.addEventListener('click', async () => {
   if (!trazos.length) { toast(t('draw_first')); return; }
+  /* R2: aquí es donde de verdad hace falta la cuenta —hay que saber quién
+     lo manda y a quién—, así que es aquí donde se pide, y no antes. */
+  if (modoInvitado || !hayCuenta()) { pedirCuenta(); return; }
   if (!dentroDelLimiteDeEnvio()) return;
 
   /* Instant feedback — show toast and capture snapshot BEFORE network */
@@ -8473,6 +8667,10 @@ function cerrarSettings() {
 
 /* Hacer avatar clickeable para abrir settings */
 avatarEl.style.cursor = 'pointer';
+const volverLienzoBtn = document.getElementById('volver-lienzo');
+if (volverLienzoBtn) volverLienzoBtn.addEventListener('click', volverAlLienzo);
+const entrarBtn = document.getElementById('entrar-btn');
+if (entrarBtn) entrarBtn.addEventListener('click', () => pedirCuenta());
 avatarEl.addEventListener('click', abrirSettings);
 avMob.style.cursor = 'pointer';
 avMob.addEventListener('click', abrirSettings);
@@ -9171,7 +9369,11 @@ if ('serviceWorker' in navigator) {
         /* Quien ya tiene sesión encuentra la app debajo, ya arrancada. A
            quien no, se le enseña el login — sin pedirle el correo a quien
            ya estaba dentro, que era el fallo de antes. */
-        if (!(auth && auth.currentUser)) mostrarLogin();
+        /* R2: quien llega por un enlace y toca «responder» va al LIENZO.
+           Antes se le enseñaba el login, que es exactamente el muro que
+           hacía que la gente nueva no pasara de aquí. La cuenta se le pide
+           cuando le dé a enviar, con su dibujo ya hecho. */
+        if (!(auth && auth.currentUser)) abrirLienzoInvitado();
       }
 
     }).catch(err => {
@@ -9195,7 +9397,10 @@ if ('serviceWorker' in navigator) {
     if (!splash.parentNode) return;
     splash.style.opacity = '0';
     splash.addEventListener('transitionend', () => splash.remove(), { once: true });
-    if (firebaseReady && auth && !auth.currentUser) mostrarLogin();
+    /* Red de seguridad a los 5 s: si Firebase se quedó colgado, al lienzo.
+       Enseñar el login sin saber si hay sesión manda al registro a gente
+       que quizá ya la tiene. */
+    if (firebaseReady && auth && !auth.currentUser) abrirLienzoInvitado();
   }, 5000);
 })();
 

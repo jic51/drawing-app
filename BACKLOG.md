@@ -98,6 +98,62 @@ que el que sobrevive es el de la raíz.
 
 ---
 
+## ✅ 2026-12-02 — R2: dibujar sin cuenta
+
+Un amigo de Jose abrió la app, vio que había que registrarse y la cerró:
+*«dar tantos clics le dio pereza»*. El camino era: splash de 3 s → login →
+Google o correo → elegir nombre → por fin el lienzo. **Cinco pantallas
+antes de poder hacer lo único que la app hace.**
+
+Y el peor sitio donde pasaba es el que más importa: el enlace `?view=` es
+por donde llega la gente nueva. Veían el dibujo de un amigo, tocaban
+«responder», y se encontraban el muro.
+
+### Lo que hay ahora
+
+Sin sesión se abre **el lienzo**. La cuenta se pide **al enviar**, que es la
+primera acción que de verdad la necesita —hay que saber quién lo manda y a
+quién—. Para entonces ya dibujaron algo, así que registrarse deja de ser un
+peaje y pasa a ser el último paso de algo empezado.
+
+### La pieza que lo hace posible
+
+`guardarBorrador`. Sin ella esto sería **peor** que antes: pedir la cuenta
+después de dibujar y perder el dibujo por el camino es una estafa.
+
+El enlace mágico del correo **se lleva la página entera**, así que el dibujo
+tiene que estar guardado fuera de la memoria. Va a `localStorage` antes de
+enseñar el login y vuelve al entrar, venga de donde venga. La prueba lo
+comprueba contra ese caso: **recarga el navegador** y confirma que los 25
+segmentos siguen ahí.
+
+### Y una salida
+
+Quien llega al login y se arrepiente puede volver al lienzo con su dibujo
+intacto. Sin eso, R2 habría cambiado un muro al principio por una trampa en
+medio.
+
+### Lo que NO cambia
+
+- Enviar, la bandeja, los amigos y los ajustes siguen exigiendo cuenta.
+- **Las reglas de Firestore no cambian ni una línea.** Esto no crea usuarios
+  anónimos ni escribe nada: un invitado solo pinta píxeles en su navegador.
+- Las tres pantallas de bienvenida ya no salen a un invitado (y además
+  tapaban el lienzo: con ellas abiertas no se podía ni dibujar). Salen
+  enteras la primera vez que entre de verdad.
+
+### Dos arreglos que salieron de camino
+
+- **Sin Firebase también se dibuja.** `checkLogin()` y la red de seguridad
+  de los 5 s enseñaban el login cuando Firebase no estaba listo. Si el
+  servidor no está, lo que no se puede hacer es *entrar*; dibujar sí.
+- El cambio de idioma pisaba el texto del modo invitado, porque `applyLang`
+  reescribía la franja sin saber en qué modo estaba.
+
+Cubierto por `test-sin-cuenta.js`.
+
+---
+
 ## ✅ 2026-12-01 (tarde) — el enlace `?view=`, mirándolo de verdad
 
 Jose abrió un enlace suyo en el móvil y en el ordenador y encontró cinco
