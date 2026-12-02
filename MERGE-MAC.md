@@ -221,12 +221,33 @@ subidas a `main` que **todavía no existen en Firebase**:
 - `avisoDiario` — el recordatorio diario de la pregunta
 - `correoBienvenida` — el correo al registrarse
 
+🔴 **Pero `firebase deploy --only functions` a secas FALLA** mientras no
+montes lo de Resend. Pasó el 2026-12-02:
+
+```
+Error: ... Secret Manager API has not been used in project
+sketchsend-d1976 before or it is disabled.
+```
+
+`correoBienvenida` declara la clave de Resend como secreto, y el despliegue
+se para en seco si el secreto no existe — llevándose por delante al aviso
+diario, que no tiene nada que ver con el correo.
+
+**Para subir todo MENOS el correo** (es lo que quieres hoy):
+
+```bash
+firebase deploy --only functions:avisoDiario,functions:sendSketchNotification,functions:notifySketchViewed,functions:emparejarConCreador
+```
+
+**Qué debe salir:** `avisoDiario` como `Successful create operation`, y las
+otras tres como `Successful update operation`.
+
+Cuando algún día montes el correo (`CORREO.md`, unos 20 minutos), entonces
+sí:
+
 ```bash
 firebase deploy --only functions
 ```
-
-**Qué debe salir:** entre las funciones, `avisoDiario` y `correoBienvenida`
-como `Successful create operation`.
 
 > Si `firebase` no existe:
 > ```bash
@@ -235,9 +256,8 @@ como `Successful create operation`.
 > ```
 > (La contraseña que pide `sudo` es la de tu Mac.)
 >
-> `correoBienvenida` sin la clave de Resend **no falla**: comprueba si hay
-> clave y, si no, no manda nada. Los pasos están en `CORREO.md` y pueden
-> esperar.
+> Y para el correo hace falta encender además el **Secret Manager** de
+> Google, que viene apagado. Está en `CORREO.md`.
 
 Los pasos largos con todas las comprobaciones están en `DEPLOY.md`.
 

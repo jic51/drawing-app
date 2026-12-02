@@ -4,11 +4,21 @@
 > Firebase no manda correos: hace falta un servicio que los firme con tu
 > dominio. Si no, acaban en spam o salen desde tu dirección personal.
 >
-> **Unos 15 minutos**, y 3.000 correos al mes gratis.
+> **Unos 20 minutos**, y 3.000 correos al mes gratis.
 >
-> ⚠️ **Mientras no hagas esto, no pasa nada malo**: la función comprueba si
-> hay clave y, si no la hay, no manda nada y se queda ahí. Las cuentas se
+> ⚠️ **Mientras no hagas esto, no pasa nada malo EN LA APP**: la función
+> comprueba si hay clave y, si no la hay, no manda nada. Las cuentas se
 > crean igual. Un correo que no sale no puede impedir que alguien entre.
+>
+> 🔴 **Pero sí bloquea el despliegue de las DEMÁS funciones.** `correoBienvenida`
+> declara la clave como secreto, y `firebase deploy --only functions` se
+> para en seco si el secreto no existe — se lleva por delante al aviso
+> diario, que no tiene nada que ver. Si no quieres montar esto todavía,
+> despliega el resto sin ella:
+>
+> ```bash
+> firebase deploy --only functions:avisoDiario,functions:sendSketchNotification,functions:notifySketchViewed,functions:emparejarConCreador
+> ```
 
 ---
 
@@ -64,7 +74,27 @@ El paso siguiente la guarda donde tiene que estar.
 
 ---
 
-## Paso 4 — Dársela a Firebase
+## Paso 4 — Encender el Secret Manager
+
+⚠️ **Este paso faltaba en el documento y es el que hizo fallar el despliegue
+del 2026-12-02.** El error era:
+
+```
+Error: ... Secret Manager API has not been used in project
+sketchsend-d1976 before or it is disabled.
+```
+
+Las claves no se guardan en Firebase sino en el Secret Manager de Google, y
+viene apagado. Es gratis y es un clic:
+
+**https://console.developers.google.com/apis/api/secretmanager.googleapis.com/overview?project=sketchsend-d1976**
+
+Botón **ENABLE / HABILITAR**. Luego **espera un par de minutos**: tarda en
+propagarse y si lo intentas enseguida vuelve a dar 403.
+
+---
+
+## Paso 5 — Dársela a Firebase
 
 En la terminal, dentro del repo:
 
@@ -86,7 +116,7 @@ Debe imprimir tu clave. Si dice que no existe, repite el paso.
 
 ---
 
-## Paso 5 — Desplegar
+## Paso 6 — Desplegar
 
 ```bash
 firebase deploy --only functions
@@ -99,7 +129,7 @@ firebase deploy --only functions
 
 ---
 
-## Paso 6 — Probarlo de verdad
+## Paso 7 — Probarlo de verdad
 
 Esto es lo único que confirma que funciona:
 
@@ -119,7 +149,7 @@ Los mensajes dicen exactamente qué pasó:
 
 | Lo que dice el registro | Qué significa |
 |---|---|
-| `sin RESEND_API_KEY, no se manda nada` | El paso 4 no se aplicó. Vuelve a desplegar |
+| `sin RESEND_API_KEY, no se manda nada` | El paso 5 no se aplicó. Vuelve a desplegar |
 | `la cuenta no tiene correo` | Entró con un método sin correo. No es un fallo |
 | `Resend respondió 403` | El dominio no está verificado: paso 2 |
 | `Resend respondió 422` | La dirección de `from` no es del dominio verificado |
