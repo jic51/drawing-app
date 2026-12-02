@@ -77,24 +77,67 @@ async function garabatear(p, trazos = 25) {
   chk(trasDibujar.enviarActivo,
       'y el botón de enviar se enciende solo con que haya un trazo', trasDibujar);
 
-  /* ── 3. Lo que necesita cuenta no se enseña ────────────────────────── */
-  const escondido = await p.evaluate(() => {
+  /* ── 3. Lo que necesita cuenta SE ENSEÑA, y al tocarlo explica ──────
+     Jose: «si anda por ahí mirando y toca algo como agregar amigos,
+     debemos mostrar el login y que diga crea una cuenta para... lo que sea
+     que tocó». Esconderlo deja la app pareciendo más pobre de lo que es;
+     lo que convence es la explicación. */
+  const visible = await p.evaluate(() => {
     const oculto = id => {
       const el = document.getElementById(id);
       return !el || getComputedStyle(el).display === 'none';
     };
     const uinfo = document.querySelector('.uinfo');
     return {
-      bandeja: oculto('inbox-btn') && oculto('inbox-btn-mob'),
-      amigos: oculto('carousel'),
-      avatar: !uinfo || getComputedStyle(uinfo).display === 'none',
+      bandeja: !(oculto('inbox-btn') && oculto('inbox-btn-mob')),
+      amigos: !oculto('carousel'),
+      avatarEscondido: !uinfo || getComputedStyle(uinfo).display === 'none',
       hayEntrar: !oculto('entrar-btn'),
     };
   });
-  chk(escondido.bandeja, 'la bandeja no se enseña sin cuenta', escondido);
-  chk(escondido.amigos, 'el carrusel de amigos tampoco', escondido);
-  chk(escondido.avatar, 'ni el avatar ni el @usuario, que no existen todavía', escondido);
-  chk(escondido.hayEntrar, 'pero sí hay un botón de Entrar a la vista', escondido);
+  chk(visible.bandeja, 'la bandeja SE VE aunque haga falta cuenta', visible);
+  chk(visible.amigos, 'y el carrusel de amigos también', visible);
+  chk(visible.avatarEscondido,
+      'pero el avatar y el @usuario no, porque no existen todavía', visible);
+  chk(visible.hayEntrar, 'y hay un botón de Entrar a la vista', visible);
+
+  /* Cada puerta dice PARA QUÉ, no un «Bienvenido» genérico. */
+  for (const caso of [
+    { nombre: 'bandeja',  abrir: 'abrirInbox()',         clave: 'inv_por_bandeja' },
+    { nombre: 'amigos',   abrir: 'abrirAgregarAmigo()',  clave: 'inv_por_amigos'  },
+    { nombre: 'perfil',   abrir: 'abrirSettings()',      clave: 'inv_por_perfil'  },
+  ]) {
+    const r = await p.evaluate(async (c) => {
+      volverAlLienzo();
+      await new Promise(r => setTimeout(r, 120));
+      eval(c.abrir);
+      await new Promise(r => setTimeout(r, 200));
+      return {
+        login: getComputedStyle(document.getElementById('auth-screen')).display !== 'none',
+        titulo: document.getElementById('lbl-welcome').textContent,
+        esperado: t(c.clave),
+      };
+    }, caso);
+    chk(r.login && r.titulo === r.esperado,
+        `tocar «${caso.nombre}» lleva al login diciendo para qué`, r);
+  }
+  await p.evaluate(() => volverAlLienzo());
+  await p.waitForTimeout(200);
+
+  /* Y la marca de SketchSend va en lo que se descarga, aunque no haya
+     cuenta: es justo quien más falta hace que traiga a alguien. */
+  const marca = await p.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 400; c.height = 300;
+    const cx = c.getContext('2d');
+    cx.fillStyle = '#12121a'; cx.fillRect(0, 0, 400, 300);
+    const antes = cx.getImageData(0, 0, 400, 300).data.join(',');
+    dibujarFirma(cx, 400, 300, false);
+    const despues = cx.getImageData(0, 0, 400, 300).data.join(',');
+    return { pintoAlgo: antes !== despues, sinUsuario: !usuario };
+  });
+  chk(marca.pintoAlgo && marca.sinUsuario,
+      'el logo de SketchSend sale en la descarga aunque no haya cuenta', marca);
 
   /* ── 4. LA IMPORTANTE: enviar pide cuenta y el dibujo SE GUARDA ────── */
   const antes = await p.evaluate(() => trazos.filter(t => t.tipo === 'seg').length);
@@ -105,8 +148,13 @@ async function garabatear(p, trazos = 25) {
     loginVisible: getComputedStyle(document.getElementById('auth-screen')).display !== 'none',
     guardado: !!localStorage.getItem('ss_borrador_v1'),
     haySalida: getComputedStyle(document.getElementById('volver-lienzo')).display !== 'none',
+    titulo: document.getElementById('lbl-welcome').textContent,
+    esperado: t('inv_por_enviar'),
   }));
   chk(alPedir.loginVisible, 'al darle a enviar se pide la cuenta', alPedir);
+  chk(alPedir.titulo === alPedir.esperado,
+      'y la pantalla dice «crea una cuenta para enviar tu dibujo»',
+      { dice: alPedir.titulo });
   chk(alPedir.guardado, 'y el dibujo queda GUARDADO antes de enseñar el login', alPedir);
   chk(alPedir.haySalida, 'con una salida para volver al lienzo', alPedir);
 

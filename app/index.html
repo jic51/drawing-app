@@ -387,10 +387,12 @@
        Lo que necesita una cuenta no se enseña deshabilitado, se quita.
        Un botón apagado es una promesa rota en pantalla; lo que no está no
        distrae de lo único que se puede hacer aquí, que es dibujar. */
-    body.invitado .uinfo,
-    body.invitado #inbox-btn,
-    body.invitado #inbox-btn-mob,
-    body.invitado #carousel { display:none !important; }
+    /* Solo se esconde lo que NO EXISTE todavía: tu avatar y tu @usuario.
+       La bandeja y los amigos SÍ se enseñan, aunque haga falta cuenta:
+       esconderlos deja la app pareciendo más pobre de lo que es, y quien
+       los toca se lleva una explicación —«crea una cuenta para…»— que es
+       justo lo que convence. Idea de Jose. */
+    body.invitado .uinfo { display:none !important; }
     body.invitado #entrar-btn { display:inline-flex; }
     #entrar-btn { display:none; }
     body.invitado .clabel { color:var(--muted); font-size:0.78rem; }
@@ -2287,6 +2289,11 @@ const I18N = {
     no_friends_yet: 'Todavía no tienes a nadie aquí',
     login_to_see: 'Inicia sesión para ver tus amigos',
     inv_entrar: 'Entrar',
+    inv_por_enviar:  'Crea una cuenta para enviar tu dibujo',
+    inv_por_amigos:  'Crea una cuenta para agregar amigos',
+    inv_por_bandeja: 'Crea una cuenta para recibir dibujos',
+    inv_por_perfil:  'Crea una cuenta para tener tu perfil',
+    inv_sub_guardado: 'Tu dibujo se queda guardado mientras tanto',
     inv_volver: 'Seguir dibujando',
     inv_strip: 'Dibuja. La cuenta se crea al enviarlo',
     inv_enviar: 'Enviar ✉️',
@@ -2498,6 +2505,11 @@ const I18N = {
     no_friends_yet: 'Nobody here yet',
     login_to_see: 'Log in to see your friends',
     inv_entrar: 'Sign in',
+    inv_por_enviar:  'Create an account to send your drawing',
+    inv_por_amigos:  'Create an account to add friends',
+    inv_por_bandeja: 'Create an account to receive drawings',
+    inv_por_perfil:  'Create an account to have your profile',
+    inv_sub_guardado: 'Your drawing stays saved in the meantime',
     inv_volver: 'Keep drawing',
     inv_strip: 'Just draw. The account comes when you send it',
     inv_enviar: 'Send ✉️',
@@ -2705,6 +2717,7 @@ function applyLang() {
       stripLabel.innerHTML = t('send_to') + ' <span id="sel-count" style="color:var(--accent2)">' + (cnt ? cnt.textContent : '') + '</span>';
     }
   }
+  if (typeof pintarMotivoCuenta === 'function') pintarMotivoCuenta();
   const entrarLbl = q('entrar-btn');
   if (entrarLbl) entrarLbl.textContent = t('inv_entrar');
   const volverLbl = q('lbl-volver-lienzo');
@@ -3324,13 +3337,41 @@ function ocultarTodasLasPantallas() {
   if (vs) vs.style.display = 'none';
 }
 
-function mostrarLogin() {
+/* POR QUÉ SE PIDE LA CUENTA, EN LA PROPIA PANTALLA.
+
+   Jose: «debe decir: crea una cuenta para enviar tu dibujo, no solo
+   enviarlo al login; también si anda por ahí mirando y toca algo como
+   agregar amigos, debemos mostrar el login y que diga crea una cuenta
+   para... lo que sea que tocó».
+
+   Tiene razón y es la diferencia entre un peaje y un paso. «Bienvenido» no
+   explica por qué le han sacado de lo que estaba haciendo; «Crea una cuenta
+   para enviar tu dibujo» sí, y además recuerda que el dibujo sigue ahí.
+
+   Se guarda en una variable y no solo se escribe, porque `applyLang`
+   reescribe esos dos textos al cambiar de idioma y se los llevaría por
+   delante. */
+let _motivoCuenta = null;
+
+function pintarMotivoCuenta() {
+  const h = document.getElementById('lbl-welcome');
+  const sub = document.getElementById('lbl-welcome-sub');
+  if (!h || !sub) return;
+  if (!_motivoCuenta) return;                /* arranque normal: lo de siempre */
+  h.textContent = t(_motivoCuenta);
+  sub.textContent = (typeof trazos !== 'undefined' && trazos.length)
+    ? t('inv_sub_guardado') : t('welcome_sub');
+}
+
+function mostrarLogin(motivo) {
+  _motivoCuenta = motivo || null;
   ocultarTodasLasPantallas();
   authScreen.style.display = 'flex';
   const ph = document.getElementById('hdr-logo-placeholder');
   if (ph) { ph.style.visibility='hidden'; ph.style.animation=''; ph.style.backgroundPosition=''; }
   volador.style.opacity = '0';
   setTimeout(posicionarVoladorEnLogin, 50);
+  pintarMotivoCuenta();
 }
 
 function mostrarVerificacion(email) {
@@ -3629,10 +3670,9 @@ function recuperarBorrador() {
 
 /* Guardar el dibujo y mandar al registro. Todo lo que necesita cuenta
    pasa por aquí, para que no haya un solo camino que pierda el dibujo. */
-function pedirCuenta() {
+function pedirCuenta(motivo) {
   guardarBorrador();
-  if (trazos.length) toast('✏️ ' + t('inv_pide_cuenta'));
-  mostrarLogin();
+  mostrarLogin(motivo);
   /* La salida de vuelta al lienzo solo aparece cuando se llega aquí
      dibujando. En un arranque normal no pinta nada. */
   const volver = document.getElementById('volver-lienzo');
@@ -4818,6 +4858,7 @@ async function cargarAmigos() {
    Ahora busca mientras escribes, con la misma espera de 400 ms que el
    registro, y el botón de Agregar solo se enciende si hay a quién. */
 async function abrirAgregarAmigo() {
+  if (modoInvitado) { pedirCuenta('inv_por_amigos'); return; }
   let destino = null;
 
   const r = await ssModal(t('add_friend_prompt'),
@@ -5865,7 +5906,7 @@ enviarBtn.addEventListener('click', async () => {
   if (!trazos.length) { toast(t('draw_first')); return; }
   /* R2: aquí es donde de verdad hace falta la cuenta —hay que saber quién
      lo manda y a quién—, así que es aquí donde se pide, y no antes. */
-  if (modoInvitado || !hayCuenta()) { pedirCuenta(); return; }
+  if (modoInvitado || !hayCuenta()) { pedirCuenta('inv_por_enviar'); return; }
   if (!dentroDelLimiteDeEnvio()) return;
 
   /* Instant feedback — show toast and capture snapshot BEFORE network */
@@ -6553,6 +6594,7 @@ function renderInbox() {
 }
 
 function abrirInbox() {
+  if (modoInvitado) { pedirCuenta('inv_por_bandeja'); return; }
   renderInbox();
   /* Siempre se abre en Recibidos: es lo que la gente viene a ver. Y se
      pone en marcha la escucha de enviados para que el contador de la
@@ -6794,7 +6836,16 @@ const FIRMA_CICLO_MS = 2500;
    tu nombre, o no saldría firma ninguna. */
 function dibujarFirma(targetCtx, w, h, animated, quien) {
   const nombre = quien || usuario;
-  if (!nombre) return;
+  /* SIN CUENTA TAMBIÉN VA LA MARCA, y esto no es un detalle.
+
+     Antes, sin `nombre`, esta función se salía y no pintaba nada. Desde que
+     se puede dibujar sin cuenta (R2) eso dejaba el caso al revés: quien
+     todavía NO es usuario —el que más falta hace que traiga a alguien— se
+     descargaba su dibujo SIN la marca de SketchSend, mientras que los que
+     ya están dentro sí la llevaban.
+
+     Ahora el logo va siempre. Lo que se salta sin cuenta es la segunda
+     línea, el avatar y el @usuario, porque esos sí que no existen. */
   targetCtx.save();
 
   const fx = 10, fy = 10;
@@ -6878,7 +6929,8 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
      logo arcoíris se despega del dibujo que tenga debajo. */
   targetCtx.drawImage(tmpC, fx, fy, firmW, 22);
 
-  /* ══ LÍNEA 2: Avatar circular + nombre ══ */
+  /* ══ LÍNEA 2: Avatar circular + nombre ══ (solo si hay cuenta) ══ */
+  if (!nombre) { targetCtx.restore(); return; }
   const avSize = 14;
   const avX = fx + 10;
   const avY = fy + 24;
@@ -7071,7 +7123,8 @@ const ARCOIRIS = ['#ff0000','#ff7f00','#ffff00','#00ff00','#0000ff','#9400d3','#
 const VIDEO_FIRMA_FASES = 24;
 
 function prepararFirmaVideo(escala, quien) {
-  if (!(quien || usuario)) return null;
+  /* Sin cuenta también: `dibujarFirma` pinta el logo y se salta el nombre.
+     Ver el comentario de allí. */
   const W = 190, H = 60;
   const anchoFinal = Math.round(W * escala), altoFinal = Math.round(H * escala);
   const fotos = [];
@@ -8341,6 +8394,7 @@ function pintarAmigosAjustes(amigos) {
 }
 
 function abrirSettings() {
+  if (modoInvitado) { pedirCuenta('inv_por_perfil'); return; }
   pintarBloqueados();
   pintarCajaBienvenida();
   cargarDiario();
