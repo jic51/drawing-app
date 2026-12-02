@@ -1,6 +1,6 @@
 # Publicar la web desde Windows (PowerShell)
 
-> Lo mismo que `MERGE.md` pero en PowerShell, y **empezando por encontrar la
+> Lo mismo que `MERGE-MAC.md` pero en PowerShell, y **empezando por encontrar la
 > carpeta**, que es donde se te cerró la consola.
 >
 > **La web se publica sola** al subir a `main`. Las funciones NO: eso va al
