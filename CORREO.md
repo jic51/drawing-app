@@ -22,6 +22,47 @@
 
 ---
 
+## Paso 0 — ¿En qué punto estás?
+
+Jose: *«intenté hacerlo otra vez pero no creo que funcionó»*. Antes de
+repetir nada, estos tres comandos dicen exactamente dónde te quedaste. Son
+de solo lectura: no cambian nada.
+
+### a) ¿Está encendido el Secret Manager?
+
+```bash
+firebase functions:secrets:access RESEND_API_KEY
+```
+
+| Lo que sale | Qué significa | Dónde seguir |
+|---|---|---|
+| Una clave que empieza por `re_` | **Todo listo** hasta el paso 5 | Paso 6 |
+| `Secret Manager API has not been used...` | El Secret Manager está **apagado** | Paso 4 |
+| `NOT_FOUND` o `Secret ... not found` | API encendida, pero **no guardaste la clave** | Paso 5 |
+| `Permission denied` | No has entrado: `firebase login` | Paso 5 |
+
+### b) ¿Qué funciones hay subidas de verdad?
+
+```bash
+firebase functions:list
+```
+
+Busca `correoBienvenida` en la lista. **Si no aparece, no existe**, aunque
+el código esté en GitHub. Subir el código a `main` no despliega nada.
+
+### c) ¿El dominio está verificado en Resend?
+
+Eso solo se ve en **https://resend.com/domains**. Los tres registros tienen
+que estar en **verde / Verified**. Si están en gris o rojo, el paso 2 no
+está terminado y los correos irían a spam aunque todo lo demás funcione.
+
+> ⚠️ **El error más fácil de cometer:** hacer el paso 5
+> (`functions:secrets:set`) **antes** del paso 4 (encender el Secret
+> Manager). Falla con un 403, y como el mensaje habla de una URL larga de
+> Google es fácil pensar que se guardó igual. No se guardó.
+
+---
+
 ## Paso 1 — Crear la cuenta
 
 1. Entra en **https://resend.com** y regístrate.
