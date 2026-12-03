@@ -98,6 +98,31 @@ que el que sobrevive es el de la raíz.
 
 ---
 
+## 📝 Anotado el 2026-12-03 — `functions/package-lock.json` no está versionado
+
+`.gitignore` tiene una regla general `package-lock.json`, así que el de
+`functions/` tampoco se guarda. Consecuencias que ya costaron dos
+despliegues fallidos:
+
+- Cada máquina tiene su propio lock y nadie lo ve.
+- `git stash` no se lo lleva, y `git status` no lo enseña: un lock viejo
+  puede sobrevivir a todo y romper el build meses después. Fue exactamente
+  lo que pasó — el lock de Windows describía `firebase-admin@14` y
+  `firebase-functions@7` mientras `package.json` pedía `^13` y `^6`.
+- Cada build en la nube resuelve versiones frescas, así que un minor de
+  Google puede romper el despliegue sin que hayamos tocado nada.
+
+**Lo correcto es versionar `functions/package-lock.json`** (una excepción en
+`.gitignore`, como ya la hay para `functions/package.json`). No se hizo en
+el momento para no meter un conflicto de git mientras Jose estaba a mitad
+del despliegue: su lock local es un archivo sin seguir, y git se niega a
+sobrescribir uno de esos al hacer checkout.
+
+Cuando se haga: que Jose borre primero su lock local en las dos máquinas, y
+entonces se añade al repositorio.
+
+---
+
 ## ✅ 2026-12-02 — R2: dibujar sin cuenta
 
 Un amigo de Jose abrió la app, vio que había que registrarse y la cerró:
