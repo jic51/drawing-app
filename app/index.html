@@ -4723,7 +4723,13 @@ function iniciarPromptsCanvas() {
   if (!yaVioLaPrimeraVez()) {
     setTimeout(mostrarPrimeraVez, 600);
   } else {
-    setTimeout(() => { if (!trazos.length) mostrarReto(); }, 900);
+    /* Lo mismo que arriba: si hay un enlace abierto delante, el lienzo no
+       se está viendo y la pregunta saldría detrás del dibujo. */
+    setTimeout(() => {
+      const v = document.getElementById('viewer-screen');
+      if (v && v.classList.contains('activo')) return;
+      if (!trazos.length) mostrarReto();
+    }, 900);
   }
   resetPromptTimer();
 
@@ -5312,6 +5318,21 @@ function mostrarPrimeraVez() {
      Se sale ANTES de marcarla como vista, así que sale entera la primera
      vez que entre de verdad, cuando ya tiene algo invertido. */
   if (modoInvitado) return;
+
+  /* NI ENCIMA DE UN ENLACE. Jose, con una captura: abrió el enlace de un
+     dibujo y le salieron las tres pantallas de bienvenida tapándolo.
+
+     Pasa porque la app arranca POR DEBAJO del visor mientras tú miras el
+     dibujo —es la misma página—, y al terminar de entrar llamaba a esto
+     sin saber que delante había algo. El visor es la primera impresión de
+     quien llega por un enlace: taparla con una explicación es lo peor que
+     se puede hacer justo ahí.
+
+     Como tampoco se marca, las pantallas le saldrán enteras la primera vez
+     que abra la app de verdad. */
+  const visor = document.getElementById('viewer-screen');
+  if (visor && visor.classList.contains('activo')) return;
+
   if (yaVioLaPrimeraVez()) return;
   /* Se marca ANTES de enseñarla: si algo falla a media pantalla, es
      preferible que no vuelva a salir nunca a que salga cada vez. */
@@ -6287,13 +6308,22 @@ function actualizarBadge() {
 
 /* Cuenta atrás como hh:mm:ss. Un "3h 20m" quieto no transmite urgencia;
    los segundos moviéndose sí. */
+/* Casi todo dura 24 h, así que horas:minutos:segundos bastaba. Pero el
+   dibujo de bienvenida dura SIETE DÍAS, y entonces salía «167:59:32»: un
+   número que no se lee de un vistazo —hay que dividir entre 24 mentalmente
+   para saber que es una semana—. Lo vio Jose en su bandeja.
+
+   A partir de un día se antepone «Nd». Por debajo no cambia nada, que es
+   el caso normal. */
 function formatoCuenta(expira) {
   const rem = Math.max(0, (expira || 0) - Date.now());
-  const h = Math.floor(rem / 3600000);
+  const d = Math.floor(rem / 86400000);
+  const h = Math.floor((rem % 86400000) / 3600000);
   const m = Math.floor((rem % 3600000) / 60000);
   const sg = Math.floor((rem % 60000) / 1000);
   const dd = n => String(n).padStart(2, '0');
-  return `${dd(h)}:${dd(m)}:${dd(sg)}`;
+  const reloj = `${dd(h)}:${dd(m)}:${dd(sg)}`;
+  return d > 0 ? `${d}d ${reloj}` : reloj;
 }
 
 /* Un solo intervalo para toda la bandeja: uno por fila multiplicaría

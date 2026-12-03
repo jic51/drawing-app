@@ -365,63 +365,176 @@ exports.avisoDiario = onSchedule(
    darlo por bueno; si la función se reintenta —Firestore reintenta cuando
    algo falla— no llega dos veces.
    ══════════════════════════════════════════════════════ */
+/* LA PREGUNTA DE HOY SALE DEL MISMO SITIO QUE LA APP.
+
+   Jose: «en el correo de bienvenida debería decir cuál es la frase de hoy,
+   y no esperar a mañana». Tiene razón: quien se registra hoy no tiene por
+   qué esperar al recordatorio de mañana para saber qué dibujar.
+
+   Pero copiar aquí las 60 preguntas sería el mismo error de siempre —el
+   del nombre de usuario, el de la etiqueta del vídeo, el de las dos
+   firmas—: dos listas que acaban diciendo cosas distintas. Así que se
+   carga `retos.js`, el mismo archivo que usan la app y la landing. Funciona
+   en Node tal cual está, sin tocarlo, porque se expone sobre `this`.
+
+   Lo copia al directorio de funciones el `predeploy` de firebase.json,
+   porque Firebase solo sube `functions/`.
+
+   Si la copia fallara, el correo sale igual SIN la pregunta. Un correo sin
+   una línea es mucho mejor que una función que revienta al arrancar. */
+let RETOS_SS = null;
+try { RETOS_SS = require('./retos.js').SS || null; }
+catch (e) { console.warn('retos.js no disponible en functions:', e.message); }
+
+function preguntaDeHoy(es) {
+  if (!RETOS_SS) return null;
+  try { return RETOS_SS.textoDelDia(es ? 'es' : 'en'); }
+  catch (e) { return null; }
+}
+
 const DESDE = 'SketchSend <hola@sketch-send.com>';
+const LOGO_GIF = 'https://sketch-send.com/img/logo-correo.gif';
 const RESPONDER_A = 'hello@sketch-send.com';
+
+/* EL CORREO, EN TEXTO Y EN HTML.
+
+   Jose: «¿cómo hacemos para meterle el logo de SketchSend con la animación
+   infinita en algún lado?»
+
+   Lo honesto primero: **una animación CSS no funciona en un correo.** Gmail
+   descarta los bloques `<style>` y no ejecuta `animation`, así que el truco
+   del degradado que se mueve —el que usa la app— aquí no sirve.
+
+   Lo que SÍ se anima en Gmail, en Apple Mail y en casi todos: un GIF. Así
+   que el logo es un GIF de 25 cuadros generado con el mismo degradado y el
+   mismo ciclo de 2,5 s que la app, y vive en `img/logo-correo.gif`, que lo
+   sirve el propio sitio.
+
+   Dos salvedades que conviene saber:
+    - **Outlook de escritorio enseña solo el primer cuadro.** No se rompe:
+      se ve el logo quieto.
+    - Si alguien tiene las imágenes bloqueadas, ve el texto alternativo. Por
+      eso el correo se manda TAMBIÉN en texto plano: quien no cargue nada
+      sigue leyendo un correo completo.
+
+   El logo va sobre una franja oscura a propósito: el GIF trae el fondo de
+   la app, y una franja del mismo color hace que parezca intencionado en vez
+   de un recuadro negro flotando sobre blanco. */
+
+function escaparHtml(t) {
+  return String(t == null ? '' : t)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 function textoBienvenida(nombre, es) {
   const saludo = nombre ? ('@' + nombre) : '';
-  if (es) {
-    return {
-      asunto: 'Bienvenido a SketchSend',
-      texto: [
-        'Hola ' + saludo + ',',
-        '',
-        'Gracias por entrar. SketchSend es un mensajero donde no se puede',
-        'escribir: cada mensaje es un dibujo, y quien lo recibe te ve',
-        'dibujarlo, trazo a trazo. Al día siguiente desaparece.',
-        '',
-        'Cada día hay una pregunta nueva, la misma para todo el mundo.',
-        'La de hoy te espera aquí: https://sketch-send.com/app/',
-        '',
-        'Tres cosas que ayudan al principio:',
-        '',
-        '1. Con una sola persona ya funciona. Mándale tu enlace a alguien.',
-        '2. No tiene que quedar bien. Treinta segundos sobran.',
-        '3. Si lo instalas en la pantalla de inicio, te avisa cuando te',
-        '   llega un dibujo.',
-        '',
-        'Lo hago yo solo, así que si algo no funciona o se te ocurre algo,',
-        'responde a este correo y lo leo.',
-        '',
-        'Jose'
-      ].join('\n')
-    };
-  }
-  return {
+  const pregunta = preguntaDeHoy(es);
+  const APP = 'https://sketch-send.com/app/';
+
+  const t = es ? {
+    asunto: 'Bienvenido a SketchSend',
+    hola: 'Hola ' + saludo + ',',
+    que: 'Gracias por entrar. SketchSend es un mensajero donde no se puede escribir: cada mensaje es un dibujo, y quien lo recibe te ve dibujarlo, trazo a trazo. Al día siguiente desaparece.',
+    diaria: 'Cada día hay una pregunta nueva, la misma para todo el mundo.',
+    hoyEs: 'La de hoy es:',
+    hoySin: 'La de hoy te espera aquí:',
+    boton: 'Dibujar la de hoy',
+    ayudan: 'Tres cosas que ayudan al principio:',
+    a1: 'Con una sola persona ya funciona. Mándale tu enlace a alguien.',
+    a2: 'No tiene que quedar bien. Treinta segundos sobran.',
+    a3: 'Si lo instalas en la pantalla de inicio, te avisa cuando te llega un dibujo.',
+    cierre: 'Lo hago yo solo, así que si algo no funciona o se te ocurre algo, responde a este correo y lo leo.',
+    firma: 'Jose',
+    cargo: 'Creador de SketchSend'
+  } : {
     asunto: 'Welcome to SketchSend',
-    texto: [
-      'Hi ' + saludo + ',',
-      '',
-      'Thanks for signing up. SketchSend is a messenger where you cannot',
-      'type: every message is a drawing, and whoever gets it watches you',
-      'draw it, stroke by stroke. The next day it is gone.',
-      '',
-      'There is a new question every day, the same one for everybody.',
-      "Today's is waiting here: https://sketch-send.com/app/",
-      '',
-      'Three things that help at the start:',
-      '',
-      '1. One person is enough. Send someone your link.',
-      '2. It does not have to look good. Thirty seconds is plenty.',
-      '3. Add it to your home screen and it will tell you when a drawing',
-      '   arrives.',
-      '',
-      'It is just me building this, so if something breaks or you think of',
-      'something, reply to this email and I will read it.',
-      '',
-      'Jose'
-    ].join('\n')
+    hola: 'Hi ' + saludo + ',',
+    que: 'Thanks for signing up. SketchSend is a messenger where you cannot type: every message is a drawing, and whoever gets it watches you draw it, stroke by stroke. The next day it is gone.',
+    diaria: 'There is a new question every day, the same one for everybody.',
+    hoyEs: "Today's is:",
+    hoySin: "Today's is waiting here:",
+    boton: "Draw today's",
+    ayudan: 'Three things that help at the start:',
+    a1: 'One person is enough. Send someone your link.',
+    a2: 'It does not have to look good. Thirty seconds is plenty.',
+    a3: 'Add it to your home screen and it will tell you when a drawing arrives.',
+    cierre: 'It is just me building this, so if something breaks or you think of something, reply to this email and I will read it.',
+    firma: 'Jose',
+    cargo: 'Owner and creator'
   };
+
+  /* ── Texto plano ── */
+  const lineasHoy = pregunta
+    ? [t.diaria, t.hoyEs + ' ' + pregunta, APP]
+    : [t.diaria, t.hoySin + ' ' + APP];
+
+  const texto = [
+    t.hola, '',
+    t.que, '',
+    ...lineasHoy, '',
+    t.ayudan, '',
+    '1. ' + t.a1,
+    '2. ' + t.a2,
+    '3. ' + t.a3, '',
+    t.cierre, '',
+    t.firma,
+    t.cargo
+  ].join('\n');
+
+  /* ── HTML ── */
+  const p = (txt, extra) =>
+    '<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#1a1a2e;' + (extra || '') + '">' + txt + '</p>';
+
+  const bloquePregunta = pregunta
+    ? p(escaparHtml(t.diaria)) +
+      '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 18px;">' +
+        '<tr><td style="background:#f5f5fb;border-left:3px solid #7c3aed;border-radius:6px;padding:14px 16px;">' +
+          '<div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#7070a0;margin-bottom:5px;">' + escaparHtml(t.hoyEs) + '</div>' +
+          '<div style="font-size:19px;font-weight:600;color:#1a1a2e;line-height:1.35;">' + escaparHtml(pregunta) + '</div>' +
+        '</td></tr>' +
+      '</table>'
+    : p(escaparHtml(t.diaria) + ' ' + escaparHtml(t.hoySin) +
+        ' <a href="' + APP + '" style="color:#7c3aed;">sketch-send.com</a>');
+
+  const html =
+  '<!doctype html><html><body style="margin:0;padding:0;background:#f0f0f7;">' +
+  '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f0f0f7;padding:24px 12px;">' +
+  '<tr><td align="center">' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:520px;background:#ffffff;border-radius:14px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif;">' +
+
+      /* La franja del logo */
+      '<tr><td align="center" bgcolor="#0f0f13" style="background:#0f0f13;padding:22px 20px;">' +
+        '<img src="' + LOGO_GIF + '" width="260" alt="SketchSend" ' +
+             'style="display:block;border:0;width:260px;max-width:70%;height:auto;">' +
+      '</td></tr>' +
+
+      '<tr><td style="padding:26px 26px 22px;">' +
+        p(escaparHtml(t.hola)) +
+        p(escaparHtml(t.que)) +
+        bloquePregunta +
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px;">' +
+          '<tr><td bgcolor="#7c3aed" style="background:#7c3aed;border-radius:50px;">' +
+            '<a href="' + APP + '" style="display:inline-block;padding:13px 30px;color:#ffffff;' +
+               'font-size:15px;font-weight:600;text-decoration:none;">' + escaparHtml(t.boton) + '</a>' +
+          '</td></tr>' +
+        '</table>' +
+        p('<strong>' + escaparHtml(t.ayudan) + '</strong>', 'margin-bottom:8px;') +
+        '<ol style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.6;color:#1a1a2e;">' +
+          '<li style="margin-bottom:5px;">' + escaparHtml(t.a1) + '</li>' +
+          '<li style="margin-bottom:5px;">' + escaparHtml(t.a2) + '</li>' +
+          '<li>' + escaparHtml(t.a3) + '</li>' +
+        '</ol>' +
+        p(escaparHtml(t.cierre)) +
+        '<div style="margin-top:22px;padding-top:16px;border-top:1px solid #e4e4ee;">' +
+          '<div style="font-size:15px;font-weight:600;color:#1a1a2e;">' + escaparHtml(t.firma) + '</div>' +
+          '<div style="font-size:13px;color:#7070a0;margin-top:2px;">' + escaparHtml(t.cargo) + '</div>' +
+        '</div>' +
+      '</td></tr>' +
+    '</table>' +
+  '</td></tr></table></body></html>';
+
+  return { asunto: t.asunto, texto, html };
 }
 
 exports.correoBienvenida = onDocumentCreated(
@@ -458,7 +571,7 @@ exports.correoBienvenida = onDocumentCreated(
 
     const es = String(datos.lang || '').toLowerCase().startsWith('es')
             || String(datos.zona || '').indexOf('America/Santo_Domingo') === 0;
-    const { asunto, texto } = textoBienvenida(datos.username, es);
+    const { asunto, texto, html } = textoBienvenida(datos.username, es);
 
     try {
       const r = await fetch('https://api.resend.com/emails', {
@@ -472,7 +585,10 @@ exports.correoBienvenida = onDocumentCreated(
           to: [correo],
           reply_to: RESPONDER_A,
           subject: asunto,
-          text: texto
+          /* Los dos: quien tenga las imágenes bloqueadas, o un cliente que
+             no pinte HTML, lee el correo entero igual. */
+          text: texto,
+          html: html
         })
       });
       if (!r.ok) {
