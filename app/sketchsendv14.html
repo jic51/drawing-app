@@ -2289,6 +2289,19 @@ const I18N = {
     no_friends_yet: 'Todavía no tienes a nadie aquí',
     login_to_see: 'Inicia sesión para ver tus amigos',
     inv_entrar: 'Entrar',
+    baja_por_que: '¿Por qué te vas?',
+    baja_sub: 'Opcional, y ayuda de verdad. Nadie más lo lee.',
+    baja_m1: 'No tenía con quién usarla',
+    baja_m2: 'No me gustó dibujar',
+    baja_m3: 'Demasiado complicada',
+    baja_m4: 'Algo no funcionaba',
+    baja_m5: 'Otra cosa',
+    baja_saltar: 'Prefiero no decirlo',
+    baja_borrar: 'Borrar mi cuenta',
+    baja_adios: 'Tu cuenta ya no existe',
+    baja_adios_sub: 'Se borró todo: tus dibujos, tus amigos y tus datos. Gracias por haberla probado.',
+    baja_volver: 'Volver al inicio',
+    baja_gracias: 'Gracias — lo leo yo.',
     inv_por_enviar:  'Crea una cuenta para enviar tu dibujo',
     inv_por_amigos:  'Crea una cuenta para agregar amigos',
     inv_por_bandeja: 'Crea una cuenta para recibir dibujos',
@@ -2505,6 +2518,19 @@ const I18N = {
     no_friends_yet: 'Nobody here yet',
     login_to_see: 'Log in to see your friends',
     inv_entrar: 'Sign in',
+    baja_por_que: 'Why are you leaving?',
+    baja_sub: 'Optional, and it genuinely helps. Nobody else reads it.',
+    baja_m1: 'I had nobody to use it with',
+    baja_m2: 'I did not enjoy drawing',
+    baja_m3: 'Too complicated',
+    baja_m4: 'Something was broken',
+    baja_m5: 'Something else',
+    baja_saltar: 'I would rather not say',
+    baja_borrar: 'Delete my account',
+    baja_adios: 'Your account is gone',
+    baja_adios_sub: 'Everything was deleted: your drawings, your friends and your data. Thanks for giving it a try.',
+    baja_volver: 'Back to the start',
+    baja_gracias: 'Thank you — I read these myself.',
     inv_por_enviar:  'Create an account to send your drawing',
     inv_por_amigos:  'Create an account to add friends',
     inv_por_bandeja: 'Create an account to receive drawings',
@@ -8520,6 +8546,130 @@ function abrirSettings() {
    la bandeja de quien los recibió hasta que expiren, y lo compartido en
    la galería pública hay que pedirlo aparte.
 ══════════════════════════════════════════════════════ */
+/* POR QUÉ SE VA, Y UNA DESPEDIDA.
+
+   Jose: «al eliminar la cuenta deberíamos mostrar algún mensaje y el logo
+   de SketchSend al fondo, con los botones de volver al inicio y tal vez
+   dejar un review o preguntar por qué se va (pero eso sería antes de
+   eliminar completamente la cuenta)».
+
+   Las dos cosas, y en ese orden:
+
+   1. ANTES de borrar, se pregunta por qué. Opcional de verdad —hay un
+      «prefiero no decirlo» que no es un castigo— y con un campo libre.
+      Con 17 usuarios, saber por qué se va UNO vale más que cualquier
+      estadística: es la única pregunta que Jose no puede contestar solo.
+
+   2. DESPUÉS, una despedida. Antes la app recargaba a los 1,2 s y la
+      persona se encontraba de golpe en la pantalla de entrar, sin saber si
+      se había borrado algo. Decir qué se borró y dar una puerta de salida
+      cuesta nada y es lo decente.
+
+   El motivo se manda ANTES de borrar nada, porque después ya no hay sesión
+   —y aunque la regla no la exige, el momento es delicado—. Si el envío
+   falla, el borrado sigue: nadie se queda sin poder borrar su cuenta
+   porque una opinión no se pudo guardar. */
+function preguntarPorQueSeVa() {
+  return new Promise(resolve => {
+    const capa = document.createElement('div');
+    capa.id = 'baja-motivo';
+    capa.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.72);' +
+      'backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;';
+
+    const caja = document.createElement('div');
+    caja.style.cssText = 'background:var(--surface);border:1px solid var(--border);border-radius:16px;' +
+      'padding:22px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:12px;';
+
+    const h = document.createElement('div');
+    h.style.cssText = 'font-size:1.1rem;font-weight:700;color:var(--text);';
+    h.textContent = t('baja_por_que');
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:0.8rem;color:var(--muted);margin-top:-6px;';
+    sub.textContent = t('baja_sub');
+    caja.append(h, sub);
+
+    let elegido = '';
+    const botones = [];
+    ['baja_m1','baja_m2','baja_m3','baja_m4','baja_m5'].forEach(clave => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.style.cssText = 'text-align:left;padding:10px 13px;border-radius:10px;cursor:pointer;' +
+        'border:1px solid var(--border);background:var(--surface2);color:var(--text);' +
+        'font-family:var(--sans);font-size:0.86rem;';
+      b.textContent = t(clave);
+      b.addEventListener('click', () => {
+        elegido = clave;
+        botones.forEach(x => { x.style.borderColor = 'var(--border)'; x.style.background = 'var(--surface2)'; });
+        b.style.borderColor = 'var(--accent)';
+        b.style.background = 'var(--glow)';
+      });
+      botones.push(b); caja.appendChild(b);
+    });
+
+    const libre = document.createElement('textarea');
+    libre.rows = 2; libre.maxLength = 500;
+    libre.style.cssText = 'width:100%;box-sizing:border-box;padding:10px;border-radius:10px;resize:vertical;' +
+      'border:1px solid var(--border);background:var(--surface2);color:var(--text);' +
+      'font-family:var(--sans);font-size:0.86rem;';
+    caja.appendChild(libre);
+
+    const fila = document.createElement('div');
+    fila.style.cssText = 'display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:4px;';
+    const saltar = document.createElement('button');
+    saltar.type = 'button';
+    saltar.style.cssText = 'background:transparent;border:none;color:var(--muted);cursor:pointer;' +
+      'font-family:var(--sans);font-size:0.8rem;text-decoration:underline;';
+    saltar.textContent = t('baja_saltar');
+    const seguir = document.createElement('button');
+    seguir.type = 'button';
+    seguir.style.cssText = 'padding:11px 18px;border-radius:10px;border:none;cursor:pointer;' +
+      'background:var(--danger);color:#fff;font-family:var(--sans);font-size:0.88rem;font-weight:600;';
+    seguir.textContent = t('baja_borrar');
+    fila.append(saltar, seguir);
+    caja.appendChild(fila);
+
+    capa.appendChild(caja);
+    document.body.appendChild(capa);
+    setTimeout(() => botones[0] && botones[0].focus(), 50);
+
+    const cerrar = valor => { capa.remove(); resolve(valor); };
+    saltar.addEventListener('click', () => cerrar({ motivo: '', detalle: '' }));
+    seguir.addEventListener('click', () => cerrar({ motivo: elegido, detalle: libre.value.trim().slice(0, 500) }));
+    /* Escape = cancelar el borrado entero, no «saltar». */
+    capa.addEventListener('keydown', e => { if (e.key === 'Escape') cerrar(null); });
+  });
+}
+
+function despedirse() {
+  const capa = document.createElement('div');
+  capa.id = 'baja-adios';
+  capa.style.cssText = 'position:fixed;inset:0;z-index:100001;background:var(--bg);' +
+    'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;';
+
+  const logo = document.createElement('div');
+  logo.className = 'titulo';
+  logo.style.cssText = 'font-size:clamp(1.6rem,7vw,2.6rem);opacity:1;';
+  logo.textContent = 'SketchSend ✏️';
+
+  const h = document.createElement('div');
+  h.style.cssText = 'font-size:1.15rem;font-weight:700;color:var(--text);margin-top:6px;';
+  h.textContent = t('baja_adios');
+
+  const sub = document.createElement('div');
+  sub.style.cssText = 'font-size:0.9rem;color:var(--muted);max-width:340px;line-height:1.55;';
+  sub.textContent = t('baja_adios_sub');
+
+  const volver = document.createElement('button');
+  volver.type = 'button';
+  volver.style.cssText = 'margin-top:10px;padding:13px 30px;border-radius:50px;border:none;cursor:pointer;' +
+    'background:var(--accent);color:#fff;font-family:var(--sans);font-size:0.95rem;font-weight:600;';
+  volver.textContent = t('baja_volver');
+  volver.addEventListener('click', () => { location.href = getBaseUrl(); });
+
+  capa.append(logo, h, sub, volver);
+  document.body.appendChild(capa);
+}
+
 async function borrarCuenta() {
   if (!firebaseReady || !auth?.currentUser) { toast(t('need_login')); return; }
 
@@ -8534,8 +8684,32 @@ async function borrarCuenta() {
     return;
   }
 
+  /* Lo último antes de tocar nada. Escape aquí cancela el borrado. */
+  const porQue = await preguntarPorQueSeVa();
+  if (porQue === null) { toast(t('del_cancel')); return; }
+
   const user = auth.currentUser;
   const uid = user.uid;
+
+  if (porQue.motivo || porQue.detalle) {
+    const creada = (() => {
+      try { return user.metadata && user.metadata.creationTime
+                 ? Math.round((Date.now() - Date.parse(user.metadata.creationTime)) / 86400000) : -1; }
+      catch (e) { return -1; }
+    })();
+    /* Con `await` pero sin dejar que un fallo pare el borrado. */
+    try {
+      await db.collection('bajas').add({
+        motivo: porQue.motivo || 'libre',
+        detalle: porQue.detalle || '',
+        dias: creada,
+        lang: lang || 'en',
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      toast('🙏 ' + t('baja_gracias'));
+    } catch (e) { daIgual('bajas')(e); }
+  }
+
   toast(t('del_working'));
 
   try {
@@ -8585,7 +8759,9 @@ async function borrarCuenta() {
     } else {
       toast(t('del_done'));
     }
-    setTimeout(() => location.href = getBaseUrl(), 1200);
+    /* Antes esto recargaba a los 1,2 s y la persona aparecía de golpe en
+       la pantalla de entrar, sin saber si se había borrado algo. */
+    despedirse();
 
   } catch (e) {
     /* Firebase exige haber entrado hace poco para borrar la cuenta. No es

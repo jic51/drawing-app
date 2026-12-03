@@ -29,6 +29,11 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
   /* La búsqueda es una función declarada arriba del todo, así que se puede
      sustituir de verdad (a diferencia de un `let`, que no). */
   await p.evaluate(() => {
+    /* Sin Firebase la app arranca en modo invitado (R2), y agregar amigos
+       es una de las puertas que pide cuenta. Aquí se simula haber entrado,
+       que es lo que esta prueba quiere comprobar. */
+    modoInvitado = false;
+    document.body.classList.remove('invitado');
     document.querySelectorAll('#splash-screen,#auth-screen').forEach(e => { e.style.display='none'; });
     document.getElementById('app').style.display = 'flex';
     window.__consultas = [];

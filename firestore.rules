@@ -281,6 +281,24 @@ service cloud.firestore {
        Se puede escribir sin sesión a propósito: la mitad de los fallos
        interesantes pasan ANTES de entrar. Leer, nadie desde el navegador;
        se miran desde la consola de Firebase. */
+    /* ── BAJAS ───────────────────────────────────────────────────────
+       Por qué se va quien borra su cuenta. Se escribe JUSTO ANTES de
+       borrarla, así que quien escribe todavía tiene sesión — pero no se
+       exige, porque el momento es delicado y perder el motivo por un token
+       caducado sería perder justo lo único que esa persona nos deja.
+
+       Create y nada más: nadie puede leer los motivos de nadie, ni
+       cambiarlos, ni borrarlos. Se leen desde la consola de Firebase.
+
+       Con 17 usuarios, saber por qué se va uno vale más que cualquier
+       estadística. */
+    match /bajas/{doc} {
+      allow create: if request.resource.data.keys()
+                       .hasOnly(['motivo','detalle','dias','lang','createdAt'])
+                    && request.resource.size() < 4000;
+      allow read, update, delete: if false;
+    }
+
     match /_errors/{doc} {
       allow create: if request.resource.data.keys()
                        .hasOnly(['uid','context','msg','stack','ua','createdAt','ts','url'])
