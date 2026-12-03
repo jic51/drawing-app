@@ -2303,6 +2303,7 @@ const I18N = {
     baja_volver: 'Volver al inicio',
     baja_gracias: 'Gracias — lo leo yo.',
     inv_por_enviar:  'Crea una cuenta para enviar tu dibujo',
+    inv_por_galeria:  'Crea una cuenta para compartir en la galería',
     inv_por_amigos:  'Crea una cuenta para agregar amigos',
     inv_por_bandeja: 'Crea una cuenta para recibir dibujos',
     inv_por_perfil:  'Crea una cuenta para tener tu perfil',
@@ -2532,6 +2533,7 @@ const I18N = {
     baja_volver: 'Back to the start',
     baja_gracias: 'Thank you — I read these myself.',
     inv_por_enviar:  'Create an account to send your drawing',
+    inv_por_galeria:  'Create an account to share to the gallery',
     inv_por_amigos:  'Create an account to add friends',
     inv_por_bandeja: 'Create an account to receive drawings',
     inv_por_perfil:  'Create an account to have your profile',
@@ -6349,9 +6351,15 @@ function actualizarBadge() {
       badge.style.display = 'none';
     }
   });
-  /* Botón gris e inhabilitado si no hay mensajes */
+  /* Botón gris e inhabilitado si no hay mensajes.
+
+     PERO NUNCA PARA UN INVITADO. Jose: «no dice nada al tocar la bandeja».
+     Sin cuenta la bandeja está vacía por definición, así que `empty` le
+     ponía `pointer-events:none` y el botón dejaba de responder: ni abría,
+     ni explicaba, ni nada. Un botón que no hace nada al tocarlo es peor
+     que uno que no está. */
   [inboxBtn, inboxBtnMob].forEach(btn => {
-    btn.classList.toggle('empty', total === 0);
+    btn.classList.toggle('empty', total === 0 && !modoInvitado);
   });
 
   /* El numerito del icono en la pantalla de inicio.
@@ -6654,7 +6662,12 @@ function renderInbox() {
       catch (_) { toast(enlace); }
     });
 
-    card.querySelector('.inbox-report-btn').addEventListener('click', e => {
+    /* El saludo de la propia app no se denuncia: la denuncia nos llegaría
+       a nosotros, y es lo primero que ve alguien recién entrado. Ver el
+       mismo razonamiento en el visor del enlace. */
+    const btnDen = card.querySelector('.inbox-report-btn');
+    if (msg.esBienvenida) { btnDen.style.display = 'none'; }
+    else btnDen.addEventListener('click', e => {
       e.stopPropagation();
       denunciar('sketch', msg.id, msg.sender);
     });
@@ -6713,15 +6726,11 @@ function iniciarReplayInbox(msg) {
   const rc      = document.getElementById('replay-canvas');
   const rctx    = rc.getContext('2d');
 
-  const cssW = parseInt(cv.style.width) || cv.width/DPR;
-  const cssH = parseInt(cv.style.height) || cv.height/DPR;
-  rc.style.width = cssW+'px'; rc.style.height = cssH+'px';
-  rc.width = Math.floor(cssW*DPR); rc.height = Math.floor(cssH*DPR);
-  rctx.setTransform(1,0,0,1,0,0); rctx.scale(DPR,DPR);
-  rctx.lineCap='round'; rctx.lineJoin='round';
+  const { cssW, cssH } = medirLienzoReplay(rc, rctx);
 
   overlay.classList.add('activo');
   replayActivo = true;
+  _trazosEnReplay = msg.strokes || [];
 
   if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then(l => { window._wakeLock = l; }).catch(() => {});
 
@@ -7833,7 +7842,16 @@ vidBtn.addEventListener('click', async () => {
 const galBtn = document.getElementById('gal-btn');
 galBtn.addEventListener('click', async () => {
   if (!trazos.length) { toast(t('draw_first')); return; }
-  if (!firebaseReady || !auth?.currentUser) { toast(t('gal_fail')); return; }
+  /* Jose: «al dar clic en share to gallery me dice no se pudo, pero no dice
+     por qué ni qué debo hacer». Y tenía razón: «no se pudo» sin más es de
+     las peores cosas que puede decir una app. Sin cuenta no es un fallo,
+     es una puerta — y las puertas se explican. */
+  if (modoInvitado || !hayCuenta()) {
+    modalEl.classList.remove('open');
+    pedirCuenta('inv_por_galeria');
+    return;
+  }
+  if (!firebaseReady) { toast(t('gal_fail')); return; }
 
   modalEl.classList.remove('open');
   const si = await ssModal(t('gal_confirm'), [
@@ -8004,24 +8022,66 @@ function comprimirGaps(segs, maxGap) {
   return result;
 }
 
+/* EL LIENZO DEL REPLAY SE ADAPTA A LA PANTALLA.
+
+   Jose: «el canvas del replay al ver un dibujo que me enviaron no se
+   actualiza; lo abrí cuando la ventana estaba pequeña y al hacerla grande
+   no cambió; eso significa que el canvas que abro en un iPad no cambiará
+   ni se adaptará a la pantalla al rotarla».
+
+   Y tenía razón en las dos cosas, incluida la que todavía no había
+   probado: el tamaño se medía UNA vez al abrir y nunca más. En un móvil eso
+   es rotar el aparato y quedarse con un dibujo diminuto en una esquina.
+
+   Ahora el tamaño vive en una función, los dos replays —el de la bandeja y
+   el tuyo al enviar— la usan, y mientras hay un replay abierto se vuelve a
+   medir al cambiar la ventana. Al remedir se reinicia la reproducción
+   desde el principio, que además es lo que uno quiere: si has girado el
+   teléfono a mitad, quieres verlo otra vez. */
+function medirLienzoReplay(rc, rctx) {
+  const cssW = parseInt(cv.style.width)  || cv.width / DPR;
+  const cssH = parseInt(cv.style.height) || cv.height / DPR;
+  rc.style.width  = cssW + 'px';
+  rc.style.height = cssH + 'px';
+  rc.width  = Math.floor(cssW * DPR);
+  rc.height = Math.floor(cssH * DPR);
+  rctx.setTransform(1, 0, 0, 1, 0, 0);
+  rctx.scale(DPR, DPR);
+  rctx.lineCap = 'round'; rctx.lineJoin = 'round';
+  return { cssW, cssH };
+}
+
+/* Los trazos que se están reproduciendo, para poder repintarlos al cambiar
+   el tamaño sin que quien llamó tenga que acordarse de nada. */
+let _trazosEnReplay = null;
+let _remedirReplay = null;
+
+window.addEventListener('resize', () => {
+  clearTimeout(_remedirReplay);
+  _remedirReplay = setTimeout(() => {
+    if (!replayActivo || !_trazosEnReplay) return;
+    const rc = document.getElementById('replay-canvas');
+    if (!rc) return;
+    const rctx = rc.getContext('2d');
+    /* `setupCanvas` ya ha corrido con su propio retraso, así que el lienzo
+       principal —del que se saca la medida— está al día. */
+    const { cssW, cssH } = medirLienzoReplay(rc, rctx);
+    replayTimers.forEach(t => clearTimeout(t));
+    replayTimers = [];
+    reproducirLoop(_trazosEnReplay, rc, rctx, cssW, cssH);
+  }, 260);
+});
+
 function iniciarReplay(strokes) {
   const overlay = document.getElementById('replay-overlay');
   const rc      = document.getElementById('replay-canvas');
   const rctx    = rc.getContext('2d');
 
-  /* Tamaño idéntico al canvas principal */
-  const cssW = parseInt(cv.style.width)  || cv.width/DPR;
-  const cssH = parseInt(cv.style.height) || cv.height/DPR;
-  rc.style.width  = cssW + 'px';
-  rc.style.height = cssH + 'px';
-  rc.width  = Math.floor(cssW * DPR);
-  rc.height = Math.floor(cssH * DPR);
-  rctx.setTransform(1,0,0,1,0,0);
-  rctx.scale(DPR, DPR);
-  rctx.lineCap = 'round'; rctx.lineJoin = 'round';
+  const { cssW, cssH } = medirLienzoReplay(rc, rctx);
 
   overlay.classList.add('activo');
   replayActivo = true;
+  _trazosEnReplay = strokes;
 
   if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then(l => { window._wakeLock = l; }).catch(() => {});
 
@@ -8082,6 +8142,7 @@ function reproducirLoop(strokes, rc, rctx, cssW, cssH) {
 
 function cerrarReplay() {
   replayActivo = false;
+  _trazosEnReplay = null;
   replayTimers.forEach(t => clearTimeout(t));
   replayTimers = [];
   document.getElementById('replay-overlay').classList.remove('activo');
@@ -9447,9 +9508,14 @@ if ('serviceWorker' in navigator) {
         const pintar = () => {
           const resta = expires - Date.now();
           if (resta <= 0) { location.reload(); return; }
-          const hs = Math.floor(resta / 3600000);
+          /* Con días, igual que la bandeja. Jose: «arreglamos lo de las
+             180 horas en la bandeja pero no en el mensaje cuando se abre
+             con el link». El dibujo de bienvenida dura siete días y aquí
+             seguía diciendo «166h». */
+          const ds = Math.floor(resta / 86400000);
+          const hs = Math.floor((resta % 86400000) / 3600000);
           const mn = Math.floor((resta % 3600000) / 60000);
-          const cuanto = hs > 0 ? `${hs}h ${mn}m` : `${mn}m`;
+          const cuanto = ds > 0 ? `${ds}d ${hs}h` : (hs > 0 ? `${hs}h ${mn}m` : `${mn}m`);
           txt.innerHTML = (lang === 'es'
             ? `Este dibujo desaparece en <b>${cuanto}</b>`
             : `This drawing disappears in <b>${cuanto}</b>`);
@@ -9466,9 +9532,16 @@ if ('serviceWorker' in navigator) {
       canvasEl.style.display  = 'block';
       ctaEl.style.display     = 'flex';
       document.getElementById('viewer-sender').style.display = 'flex';
+      /* Jose: «¿por qué nuestro mensaje de bienvenida tiene opción para
+         reportar?». Buena pregunta: denunciar el saludo de la propia app
+         no lleva a ninguna parte —la denuncia nos llegaría a nosotros—, y
+         además es lo primero que ve alguien que acaba de entrar. Un botón
+         de denuncia ahí sugiere que algo puede ir mal justo cuando nada ha
+         pasado todavía. */
       const btnRep = document.getElementById('viewer-report');
       if (btnRep) {
-        btnRep.style.display = 'inline-block';
+        const esSaludo = !!d.esBienvenida;
+        btnRep.style.display = esSaludo ? 'none' : 'inline-block';
         btnRep.onclick = () => denunciar('sketch', viewId, senderName);
       }
 
