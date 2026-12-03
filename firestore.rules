@@ -281,6 +281,13 @@ service cloud.firestore {
        Se puede escribir sin sesión a propósito: la mitad de los fallos
        interesantes pasan ANTES de entrar. Leer, nadie desde el navegador;
        se miran desde la consola de Firebase. */
+    match /_errors/{doc} {
+      allow create: if request.resource.data.keys()
+                       .hasOnly(['uid','context','msg','stack','ua','createdAt','ts','url'])
+                    && request.resource.size() < 20000;
+      allow read, update, delete: if false;
+    }
+
     /* ── BAJAS ───────────────────────────────────────────────────────
        Por qué se va quien borra su cuenta. Se escribe JUSTO ANTES de
        borrarla, así que quien escribe todavía tiene sesión — pero no se
@@ -296,13 +303,6 @@ service cloud.firestore {
       allow create: if request.resource.data.keys()
                        .hasOnly(['motivo','detalle','dias','lang','createdAt'])
                     && request.resource.size() < 4000;
-      allow read, update, delete: if false;
-    }
-
-    match /_errors/{doc} {
-      allow create: if request.resource.data.keys()
-                       .hasOnly(['uid','context','msg','stack','ua','createdAt','ts','url'])
-                    && request.resource.size() < 20000;
       allow read, update, delete: if false;
     }
 
