@@ -36,6 +36,13 @@ con ella, la inicial de `@roger` sería una arroba.
 | 3 | En el nombre que viaja con el dibujo | `@joseisrael5101` — **medio correo de verdad**, enseñado a sus amigos |
 | 4 | En Ajustes | sin arroba, mientras el carrusel la ponía: el mismo amigo con dos nombres en la misma app |
 | 5 | En la cabecera | tú salías con tu nombre de Google mientras a todos los demás se les llama por su @ |
+| 6 | Al cambiar tu @usuario | la cabecera se quedaba con el viejo: solo se actualizaban `usuario` y Ajustes |
+| 7 | Al cambiar tu NOMBRE | `usuario = nombre` machacaba tu @usuario, así que tu enlace pasaba a `?u=jose%20castro` y tus vídeos salían firmados con el nombre. Y la cabecera ponía el nombre sin arroba |
+
+**Lo que lo cierra:** `pintarMiIdentidad(username, displayName, photoURL)`.
+Un solo sitio pinta tu identidad —cabecera, cabecera del móvil, avatar y
+Ajustes— y lo llaman los tres caminos: entrar, cambiar el nombre y cambiar
+el @usuario. `usuario` vuelve a ser SIEMPRE el @usuario.
 
 El 3 era el peor: no es feo, es **un dato privado** que no debería salir.
 

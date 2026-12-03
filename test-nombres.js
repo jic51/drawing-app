@@ -91,6 +91,48 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
   });
   chk(aMano === 0, 'nadie construye el nombre a mano con "@" + username', { sitios: aMano });
 
+  /* ── CAMBIAR TU NOMBRE O TU @USUARIO ────────────────────────────────
+     Jose: «cambié el username pero no se actualiza en la pantalla
+     principal». Al mirarlo había DOS fallos, del mismo origen —tres sitios
+     copiando a mano cómo se pinta tu identidad—:
+
+       1. Cambiar el @usuario no tocaba la cabecera.
+       2. Cambiar el NOMBRE hacía `usuario = nombre`, machacando el
+          @usuario. Eso rompe el enlace de invitación (`?u=`) y la firma de
+          los vídeos, que salen de `usuario`. Y la cabecera ponía el nombre
+          sin arroba, saltándose `etiquetaDe`. */
+  const ident = await p.evaluate(() => {
+    const cabecera = () => document.getElementById('uname').textContent;
+    const movil    = () => document.getElementById('uname-mob').textContent;
+
+    pintarMiIdentidad('josecastro', 'Jose Castro', null);
+    const inicio = { cab: cabecera(), mov: movil(), usuario, enlace: enlaceInvitacion() };
+
+    /* Cambiar SOLO el @usuario */
+    pintarMiIdentidad('jic_ox', undefined, null);
+    const trasUsuario = { cab: cabecera(), mov: movil(), usuario, enlace: enlaceInvitacion() };
+
+    /* Cambiar SOLO el nombre */
+    pintarMiIdentidad(null, 'Jose Israel', null);
+    const trasNombre = { cab: cabecera(), mov: movil(), usuario, enlace: enlaceInvitacion() };
+
+    return { inicio, trasUsuario, trasNombre };
+  });
+
+  chk(ident.inicio.cab === '@josecastro' && ident.inicio.mov === '@josecastro',
+      'la cabecera te llama por tu @usuario', ident.inicio);
+  chk(ident.trasUsuario.cab === '@jic_ox' && ident.trasUsuario.mov === '@jic_ox',
+      'al cambiar el @usuario, la cabecera SE ACTUALIZA (era el fallo)', ident.trasUsuario);
+  chk(ident.trasUsuario.enlace.endsWith('?u=jic_ox'),
+      'y el enlace de invitación va con el nuevo', { enlace: ident.trasUsuario.enlace });
+  chk(ident.trasNombre.usuario === 'jic_ox',
+      'cambiar el NOMBRE no machaca el @usuario', ident.trasNombre);
+  chk(ident.trasNombre.cab === '@jic_ox',
+      'y la cabecera sigue con la arroba, no con el nombre suelto', ident.trasNombre);
+  chk(ident.trasNombre.enlace.endsWith('?u=jic_ox'),
+      'el enlace de invitación tampoco se rompe al renombrarte',
+      { enlace: ident.trasNombre.enlace });
+
   const propios = erroresDeLaApp(errs);
   chk(propios.length === 0, 'sin errores de la app', propios);
 

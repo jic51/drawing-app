@@ -3750,6 +3750,48 @@ function abrirLienzoInvitado() {
   setTimeout(() => { if (!trazos.length) mostrarReto(); }, 1100);
 }
 
+/* QUIÉN ERES, PINTADO EN UN SOLO SITIO.
+
+   Jose: «cambié el username pero no se actualiza en la pantalla
+   principal». Y al mirarlo había DOS fallos, del mismo origen: tres sitios
+   distintos copiando a mano cómo se pinta tu identidad.
+
+   1. Al cambiar el @usuario se actualizaba `usuario` y el texto de Ajustes,
+      pero NO la cabecera. Es lo que vio.
+
+   2. Peor: al cambiar el NOMBRE se hacía `usuario = n`, o sea que el
+      nombre machacaba al @usuario. `usuario` es lo que arma tu enlace de
+      invitación (`?u=`) y lo que firma tus vídeos, así que renombrarte
+      dejaba el enlace en `?u=jose%20castro` y los vídeos firmados con el
+      nombre. Y la cabecera ponía el nombre a secas, sin la arroba, saltándose
+      `etiquetaDe` — justo el estándar que existe porque esto ya pasó cinco
+      veces (ver ESTANDARES.md §1).
+
+   Ahora hay una función y la llaman los tres. `usuario` vuelve a ser SIEMPRE
+   el @usuario, y la etiqueta sale de `etiquetaDe`, como en todas partes. */
+let miNombre = '';
+
+function pintarMiIdentidad(username, displayName, photoURL) {
+  if (username) usuario = username;
+  if (displayName !== undefined && displayName !== null) miNombre = displayName;
+
+  const etiqueta = etiquetaDe({ username: usuario, displayName: miNombre });
+  const avatar = photoURL || (auth && auth.currentUser && auth.currentUser.photoURL)
+               || genAvatar(miNombre || usuario);
+
+  if (unameEl) unameEl.textContent = etiqueta;
+  if (unameMob) unameMob.textContent = etiqueta;
+  if (avatarEl) avatarEl.src = avatar;
+  if (avMob) avMob.src = avatar;
+
+  const sd = document.getElementById('settings-username-display');
+  if (sd) sd.textContent = etiqueta;
+  const sn = document.getElementById('settings-name');
+  if (sn) sn.textContent = miNombre || '';
+  const sa = document.getElementById('settings-avatar');
+  if (sa) sa.src = avatar;
+}
+
 function finalizarLogin(username, displayName, photoURL) {
   /* Se sale del modo invitado ANTES de pintar nada, para que lo que estaba
      escondido vuelva. */
@@ -3765,10 +3807,7 @@ function finalizarLogin(username, displayName, photoURL) {
 
      Las iniciales del avatar siguen saliendo del nombre completo porque
      «JC» se lee mejor que «J», y un avatar no es una etiqueta. */
-  const comoMeLlamo = etiquetaDe({ username, displayName });
-  const avatarSrc = photoURL || genAvatar(displayName || username);
-  unameEl.textContent = comoMeLlamo; avatarEl.src = avatarSrc;
-  unameMob.textContent = comoMeLlamo; avMob.src = avatarSrc;
+  pintarMiIdentidad(username, displayName, photoURL);
   ocultarTodasLasPantallas();
   appEl.style.display = 'flex';
   setupCanvas(); buildCarousel(); cargarBandeja(); iniciarPromptsCanvas();
@@ -8964,12 +9003,9 @@ document.getElementById('rename-save-btn').addEventListener('click', async () =>
       await db.collection('users').doc(auth.currentUser.uid).update({ displayName: n });
     } catch(e) { fallo('cambiarNombre', e); return; }
   }
-  usuario = n;
-  const av = auth?.currentUser?.photoURL || genAvatar(n);
-  unameEl.textContent = n; avatarEl.src = av;
-  unameMob.textContent = n; avMob.src = av;
-  document.getElementById('settings-name').textContent = n;
-  document.getElementById('settings-avatar').src = av;
+  /* Solo cambia el NOMBRE. El @usuario no se toca: antes `usuario = n`
+     lo machacaba y rompía el enlace de invitación y la firma del vídeo. */
+  pintarMiIdentidad(null, n, null);
   document.getElementById('rename-view-row').style.display = 'flex';
   document.getElementById('rename-edit-row').style.display = 'none';
   toast(`✅ Nombre: "${n}"`);
@@ -9020,8 +9056,8 @@ document.getElementById('uname-save-btn').addEventListener('click', async () => 
     const prevHistory = userDoc.data()?.usernameHistory || [];
     if (!prevHistory.includes(raw)) prevHistory.push(raw);
     await db.collection('users').doc(uid).update({ username: raw, usernameHistory: prevHistory });
-    usuario = raw;
-    document.getElementById('settings-username-display').textContent = '@' + raw;
+    /* Esto es lo que faltaba: la cabecera también. */
+    pintarMiIdentidad(raw, undefined, null);
     document.getElementById('uname-view-row').style.display = 'flex';
     document.getElementById('uname-edit-row').style.display = 'none';
     toast(`✅ @usuario: ${raw}`);
