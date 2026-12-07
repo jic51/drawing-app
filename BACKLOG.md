@@ -98,6 +98,37 @@ que el que sobrevive es el de la raíz.
 
 ---
 
+## 📝 Anotado el 2026-12-07 — el contador de la landing nunca baja
+
+Jose: *«la landing cuenta las cuentas una vez cuando se crean pero no las
+elimina cuando se borran, eso no es algo malo pero no sé si está bien
+dejarlo así»*.
+
+Es verdad: `stats/global` sube con cada cuenta nueva (y se repara sola para
+las antiguas con `contadoEnStats`), pero `borrarCuenta` no la baja. Con el
+tiempo, el número de la landing es «cuentas creadas alguna vez», no
+«cuentas que hay».
+
+**Mi opinión: ahora mismo no lo arreglaría, pero sí le cambiaría el
+nombre.** Son dos cosas distintas:
+
+- *Arreglarlo* es fácil (un decremento al borrar) pero **no es fiable**: si
+  el decremento falla, el número queda mal para siempre y en sentido
+  contrario. Y una cuenta borrada a mano desde la consola tampoco bajaría.
+- Lo que de verdad molesta no es el número, es que **diga una cosa y
+  cuente otra**. Si la landing dijera «N personas se han unido», sería
+  exacto tal como está.
+
+Así que lo barato y honesto es la etiqueta. El contador de verdad —cuántas
+cuentas hay vivas— pide contar documentos, y eso cuesta lecturas o una
+Cloud Function programada. Con 17 usuarios no compensa; con 2.000, sí.
+
+**Qué hacer cuando toque:** cambiar el texto de la landing a «se han
+unido», y si algún día hace falta el número real, un `onSchedule` diario
+que cuente `users` y escriba el total.
+
+---
+
 ## 📝 Anotado el 2026-12-03 — `functions/package-lock.json` no está versionado
 
 `.gitignore` tiene una regla general `package-lock.json`, así que el de

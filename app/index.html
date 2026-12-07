@@ -2230,7 +2230,8 @@ const I18N = {
     del_done: 'Cuenta borrada. Gracias por haber dibujado con nosotros.',
     del_fail: 'No se pudo borrar la cuenta',
     del_parcial: 'Tu cuenta se borró, pero algo no se pudo eliminar ({q}). Escríbenos a hello@sketch-send.com y lo quitamos a mano.',
-    del_relogin: 'Por seguridad, vuelve a entrar y repite el borrado. Te llevamos al inicio.',
+    del_relogin: 'Por seguridad, vuelve a entrar y repite el borrado. Te llevamos al inicio. Tu cuenta sigue intacta.',
+    del_confirma_tu: 'Confirma que eres tú para borrar la cuenta',
     prof_open: 'Ver perfil', prof_share: '🔗 Compartir su perfil',
     prof_report: '⚑ Denunciar', prof_remove: '✕ Eliminar amigo',
     prof_block: '🚫 Bloquear',
@@ -2461,7 +2462,8 @@ const I18N = {
     del_done: 'Account deleted. Thanks for drawing with us.',
     del_fail: "Couldn't delete the account",
     del_parcial: 'Your account was deleted, but something could not be removed ({q}). Email hello@sketch-send.com and we will delete it by hand.',
-    del_relogin: 'For security, sign in again and repeat the deletion. Taking you to the start.',
+    del_relogin: 'For security, sign in again and repeat the deletion. Taking you to the start. Your account is untouched.',
+    del_confirma_tu: 'Confirm it is you to delete the account',
     prof_open: 'View profile', prof_share: '🔗 Share their profile',
     prof_report: '⚑ Report', prof_remove: '✕ Remove friend',
     prof_block: '🚫 Block',
@@ -8770,6 +8772,50 @@ function despedirse() {
   document.body.appendChild(capa);
 }
 
+/* FIREBASE EXIGE HABER ENTRADO HACE POCO PARA BORRAR UNA CUENTA.
+
+   Jose: «la última vez que borré la cuenta para volverla a crear fue el
+   mismo mensaje, ¿por qué sale?».
+
+   Sale porque `user.delete()` falla con `auth/requires-recent-login` si tu
+   sesión lleva rato abierta. Hasta ahora eso se detectaba AL FINAL, y ese
+   era el fallo de verdad: el borrado ya había pasado por amistades,
+   dibujos, enviados y tu perfil. O sea que cuando aparecía el mensaje
+   **tus datos ya no estaban** y solo quedaba la cuenta de acceso. Al
+   volver a entrar te pedía elegir usuario otra vez, porque tu perfil se
+   había borrado. Pasó las dos veces.
+
+   Ahora se comprueba ANTES de tocar nada:
+
+   - Con Google se vuelve a confirmar en una ventanita y se sigue sin
+     salir de la app. Un clic.
+   - Con enlace mágico no se puede renovar sin salir de la página, así que
+     se avisa y se para — pero sin haber borrado nada, que es la
+     diferencia. Ahí el mensaje de antes sí es correcto.
+
+   El margen es de cuatro minutos y no de cinco a propósito: si vas justo,
+   es mejor pedir una confirmación de más que dejar la cuenta a medio
+   borrar. */
+async function sesionLoBastanteReciente(user) {
+  try {
+    const ultimo = user.metadata && user.metadata.lastSignInTime
+                 ? Date.parse(user.metadata.lastSignInTime) : 0;
+    if (ultimo && (Date.now() - ultimo) < 4 * 60 * 1000) return true;
+
+    const prov = (user.providerData && user.providerData[0] && user.providerData[0].providerId) || '';
+    if (prov !== 'google.com') return false;   /* enlace mágico: hay que salir */
+
+    toast('🔐 ' + t('del_confirma_tu'));
+    await user.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+    return true;
+  } catch (e) {
+    /* Ventana bloqueada, cerrada, o cualquier otra cosa: se trata como «no
+       se pudo», y entonces no se borra nada. */
+    console.warn('reautenticar:', e && e.code);
+    return false;
+  }
+}
+
 async function borrarCuenta() {
   if (!firebaseReady || !auth?.currentUser) { toast(t('need_login')); return; }
 
@@ -8808,6 +8854,15 @@ async function borrarCuenta() {
       });
       toast('🙏 ' + t('baja_gracias'));
     } catch (e) { daIgual('bajas')(e); }
+  }
+
+  /* LO ÚLTIMO ANTES DE BORRAR NADA. Si esto falla, se sale sin haber
+     tocado un solo dato. */
+  if (!(await sesionLoBastanteReciente(user))) {
+    await ssAlert(t('del_relogin'));
+    try { await auth.signOut(); } catch (_) {}
+    location.href = getBaseUrl();
+    return;
   }
 
   toast(t('del_working'));
@@ -8866,8 +8921,11 @@ async function borrarCuenta() {
   } catch (e) {
     /* Firebase exige haber entrado hace poco para borrar la cuenta. No es
        un error que el usuario pueda interpretar, así que se traduce. */
+    /* Ya no debería llegar aquí: se comprueba antes de borrar nada. Se
+       deja como red de seguridad, pero ahora significa algo distinto —los
+       datos SÍ se borraron— así que se avisa de lo que de verdad pasó. */
     if (e && e.code === 'auth/requires-recent-login') {
-      await ssAlert(t('del_relogin'));
+      await ssAlert(t('del_parcial').replace('{q}', 'la cuenta de acceso'));
       try { await auth.signOut(); } catch (_) {}
       location.href = getBaseUrl();
       return;

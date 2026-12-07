@@ -178,7 +178,43 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
     await p.close();
   }
 
+  /* ── 5. BORRAR LA CUENTA NO DEJA DATOS A MEDIAS ───────────────────
+     Jose: «la última vez que borré la cuenta para volverla a crear fue el
+     mismo mensaje, ¿por qué sale?».
+
+     Firebase exige haber entrado hace poco para borrar una cuenta, y eso
+     se detectaba AL FINAL: cuando aparecía el aviso, amistades, dibujos,
+     enviados y el perfil YA se habían borrado y solo quedaba la cuenta de
+     acceso. Por eso al volver a entrar le pedía elegir usuario otra vez.
+
+     Se comprueba sobre el ORDEN del código: la comprobación tiene que ir
+     antes de la primera escritura. */
+  {
+    const p = await b.newPage({ viewport: { width: 420, height: 880 } });
+    await p.goto(SITIO.pagina('app/index.html'));
+    await p.waitForTimeout(2400);
+    const orden = await p.evaluate(() => {
+      const src = [...document.querySelectorAll('script')].map(x => x.textContent).join('\n');
+      const i = src.indexOf('async function borrarCuenta');
+      const cuerpo = i >= 0 ? src.slice(i, i + 6000) : '';
+      return {
+        encontrado: i >= 0,
+        /* Dónde se comprueba la sesión y dónde se borra lo primero. */
+        comprueba: cuerpo.indexOf('sesionLoBastanteReciente'),
+        primerBorrado: cuerpo.indexOf("collection('friendships')"),
+        borraAuth: cuerpo.indexOf('user.delete()'),
+        existe: typeof sesionLoBastanteReciente === 'function',
+      };
+    });
+    chk(orden.encontrado && orden.existe, 'existe la comprobación de sesión reciente', orden);
+    chk(orden.comprueba > 0 && orden.primerBorrado > 0 && orden.comprueba < orden.primerBorrado,
+        'se comprueba la sesión ANTES de borrar el primer dato (era el fallo)', orden);
+    chk(orden.primerBorrado < orden.borraAuth,
+        'y la cuenta de acceso se borra la última, cuando ya no puede fallar', orden);
+    await p.close();
+  }
+
   await b.close(); await SITIO.cerrar();
-  console.log(f ? `\n❌ ${f} fallo(s)` : '\n✅ los cuatro detalles de Jose');
+  console.log(f ? `\n❌ ${f} fallo(s)` : '\n✅ los detalles de Jose');
   process.exit(f ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
