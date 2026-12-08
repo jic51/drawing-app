@@ -98,6 +98,58 @@ que el que sobrevive es el de la raíz.
 
 ---
 
+## 📝 Anotado el 2026-12-08 — dos cosas vistas en la app publicada
+
+### 1. Las pantallas de bienvenida no salen al crear una cuenta
+
+Jose mandó un vídeo: crea una cuenta nueva y no aparecen.
+
+**Causa, encontrada:** `ss_primera_vez_v1` vive en `localStorage`, o sea
+que la marca es **del navegador, no de la cuenta**. Si en ese navegador ya
+se vieron alguna vez —probando, o con una cuenta anterior—, no vuelven a
+salir aunque la cuenta sea nueva.
+
+Con un visitante de verdad funciona: llega como invitado (no se le enseñan
+ni se marcan, ver R2), se registra, y ahí sí salen. Lo que falla es
+exactamente el caso de Jose: **probar varias cuentas en el mismo
+navegador**, que es lo que hace él todo el rato.
+
+**Arreglo:** atar la marca a la cuenta en vez de al navegador.
+`ss_primera_vez_<uid>`, o mejor un campo en el documento del usuario, que
+además la haría valer en todos sus aparatos. Es pequeño.
+
+**Ojo**, esto se cruza con la pregunta que Jose dejó abierta: *«¿es justo
+que solo al crear una cuenta se vean los popups y no al abrir la app desde
+el principio?»*. Si se decide poner una línea dentro del lienzo para el
+invitado, conviene hacer las dos cosas a la vez y no tocar esto dos veces.
+
+### 2. El dibujo de bienvenida no llena el lienzo
+
+Jose: *«el lienzo se ve más grande que cuando yo lo hice (tal vez porque lo
+hice antes de ampliarlo) y entonces no ocupa todo el espacio»*.
+
+**Y acertó la causa.** El dibujo guarda el `origW/origH` de cuando se hizo
+—cuando el lienzo era 9:16 fijo—. El lienzo de ahora se ensancha hasta 4:5
+si hay sitio, así que `encuadrar` mete un 9:16 dentro de un 4:5 y deja
+franjas a los lados. No es del dibujo de bienvenida: le pasa a **cualquier
+dibujo hecho antes del lienzo ancho**, y también a uno hecho en el teléfono
+y visto en el ordenador.
+
+**Las dos salidas, y lo que cuesta cada una:**
+
+| | Qué hace | Qué cuesta |
+|---|---|---|
+| **Como está** | Encaja la caja declarada del lienzo | Franjas cuando las formas no coinciden |
+| **Ajustar a los trazos** | Agranda hasta llenar, usando el rectángulo real de lo dibujado | Un garabato pequeño en una esquina saldría gigante, y se pierde la composición: dónde pusiste las cosas dentro del lienzo ES parte del dibujo |
+
+**Mi opinión:** dejarlo. Las franjas son fidelidad, no un fallo — un dibujo
+se ve donde se hizo. Lo que sí haría, si molesta a la vista, es dar al
+lienzo del replay la misma forma que el dibujo original en vez de la del
+lienzo de ahora: entonces no hay franjas y tampoco se deforma nada. Eso sí
+es un arreglo limpio y pequeño.
+
+---
+
 ## 📝 Anotado el 2026-12-07 — el contador de la landing nunca baja
 
 Jose: *«la landing cuenta las cuentas una vez cuando se crean pero no las
