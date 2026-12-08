@@ -282,8 +282,19 @@
       background:linear-gradient(90deg,#ff0000,#ff7f00,#ffff00,#00ff00,#0000ff,#9400d3,#ff0000);
       background-size:200% auto; -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
       animation:mover 2.5s linear infinite; transform-origin:top left;
-      transition: top 0.65s cubic-bezier(0.4,0,0.2,1), left 0.65s cubic-bezier(0.4,0,0.2,1),
-                  font-size 0.65s cubic-bezier(0.4,0,0.2,1), opacity 0.3s ease;
+      /* VUELA CON `transform`, NO CON `top`/`left`/`font-size`.
+
+         Lo cazó `test-layout-shift.js` al medir CLS: animar la posición y
+         el tamaño mueve el diseño en cada fotograma, y el navegador lo
+         cuenta como salto. Antes casi no se notaba porque este vuelo solo
+         ocurría al ENTRAR; desde R2 ocurre al abrir la app, que es justo
+         cuando se mide la primera impresión. Pasó de 0,002 a 0,011.
+
+         Con `transform` el navegador lo resuelve en el compositor: no
+         recalcula diseño, no cuenta como salto, y además va más suave en un
+         teléfono. La animación se ve exactamente igual. */
+      transition: transform 0.65s cubic-bezier(0.4,0,0.2,1), opacity 0.3s ease;
+      will-change: transform;
     }
 
     /* ══════════════════════════════════════════════════════
@@ -8436,23 +8447,30 @@ function volarAlHeader() {
   const rf = fantasma.getBoundingClientRect();
   if (rf.width === 0) { mostrarLogoHeader(); return; }
   fantasma.style.visibility = 'hidden';
+
+  /* El volador se COLOCA ya en su destino —el hueco del encabezado— y se
+     desplaza hasta el origen con `transform`. Luego se anima el transform
+     a cero. El resultado se ve igual que antes, pero el navegador no
+     recalcula el diseño en cada fotograma: ver el comentario del CSS. */
+  const r   = ph.getBoundingClientRect();
+  const fs  = getComputedStyle(ph).fontSize;
   const fsSrc = getComputedStyle(fantasma).fontSize;
+  const escala = (parseFloat(fsSrc) || 1) / (parseFloat(fs) || 1);
+
   volador.style.transition = 'none';
-  volador.style.fontSize = fsSrc;
-  volador.style.top = rf.top + 'px';
-  volador.style.left = rf.left + 'px';
+  volador.style.fontSize = fs;
+  volador.style.top  = r.top + 'px';
+  volador.style.left = r.left + 'px';
+  volador.style.transform =
+    'translate(' + (rf.left - r.left) + 'px,' + (rf.top - r.top) + 'px) scale(' + escala + ')';
   volador.style.opacity = '1';
 
   /* Forzar reflow para que la transición arranque desde aquí */
   volador.getBoundingClientRect();
 
-  /* Ahora animar hacia el header */
-  const r = ph.getBoundingClientRect();
-  const fs = getComputedStyle(ph).fontSize;
+  /* Y ahora el vuelo: del origen al destino, en una sola propiedad. */
   volador.style.transition = '';
-  volador.style.fontSize = fs;
-  volador.style.top = r.top + 'px';
-  volador.style.left = r.left + 'px';
+  volador.style.transform = 'none';
   /* Red de seguridad: si transitionend no llega, el logo aparece igual. */
   const salvavidas = setTimeout(() => { mostrarLogoHeader(); volador.style.opacity = '0'; }, 1200);
 

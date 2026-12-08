@@ -160,6 +160,9 @@ async function pruebaLogo(b) {
       await p.waitForTimeout(40);
     }
     await p.close();
+    /* El splash de la app desaparece sola a los ~900 ms (R2), así que las
+       muestras se acaban antes de las 40. Eso no es un fallo: lo que
+       importa es que mientras se vio, se vio bien. */
     if (!muestras.length) { chk(false, pag + ': no se pudo medir el logo'); continue; }
     const anchoFinal = muestras[muestras.length - 1].w;
     const malas = muestras.filter(m => m.o > 0.05 && m.w !== anchoFinal);
@@ -175,11 +178,33 @@ async function pruebaLogo(b) {
     const p2 = await ctx.newPage();
     await p2.goto(url(pag));
     await p2.waitForTimeout(2200);          // la red de seguridad salta a 1200ms
-    const r2 = await p2.evaluate(id => ({
-      clase: document.documentElement.classList.contains('fuentes-listas'),
-      o: +getComputedStyle(document.getElementById(id)).opacity,
-    }), id);
-    chk(r2.clase && r2.o === 1,
+    /* Desde R2 el splash de la app se quita a los ~900 ms —antes tardaba
+       3 s—, así que a los 2200 ya no está. Lo que hay que comprobar sigue
+       siendo lo mismo: que el logo acabe VISIBLE aunque las fuentes no
+       lleguen nunca. Si el del splash ya se fue, se mira el del
+       encabezado, que es donde queda. */
+    const r2 = await p2.evaluate(id => {
+      /* Cuál es el logo que de verdad se está viendo. El del splash puede
+         haberse quitado (la app, desde R2) o haber volado al encabezado y
+         quedarse oculto (la landing). En los dos casos el logo sigue en
+         pantalla, solo que es el otro. */
+      const vivo = el => el && getComputedStyle(el).visibility !== 'hidden'
+                           && +getComputedStyle(el).opacity === 1
+                           && el.getBoundingClientRect().width > 0;
+      /* La app lo deja en `#hdr-logo-placeholder`; la landing, en
+         `.hero-logo`. Son dos archivos distintos, de ahí la lista. */
+      const candidatos = [document.getElementById(id),
+                          document.getElementById('hdr-logo-placeholder'),
+                          document.querySelector('.hero-logo'),
+                          document.querySelector('header .titulo, .hdr .titulo')];
+      const e = candidatos.find(vivo);
+      return {
+        clase: document.documentElement.classList.contains('fuentes-listas'),
+        cual: e ? (e.id || e.className) : null,
+        hayLogoVisible: !!e,
+      };
+    }, id);
+    chk(r2.clase && r2.hayLogoVisible,
         pag + ': con las fuentes bloqueadas el logo aparece igual', r2);
     await ctx.close();
   }
