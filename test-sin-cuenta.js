@@ -191,6 +191,45 @@ async function garabatear(p, trazos = 25) {
   chk(trasVolver.segmentos >= antes,
       'y su dibujo sigue entero al volver', { antes, despues: trasVolver.segmentos });
 
+  /* ── 5b. A UN INVITADO SE LE DICE QUÉ ES ESTO ──────────────────────
+     Jose: «¿es justo que solo al crear una cuenta el usuario vea los
+     popups de guías, y no al abrir la app desde el principio?». No lo era.
+     Pero las tres pantallas tapaban el lienzo, así que la explicación va
+     en una línea debajo de la pregunta del día, que no tapa nada y se va
+     sola al primer trazo. */
+  const explica = await p.evaluate(async () => {
+    trazos = [];
+    mostrarReto();
+    await new Promise(r => setTimeout(r, 150));
+    const sub = document.getElementById('prompt-sub');
+    const deInvitado = sub.textContent;
+
+    /* Y con cuenta vuelve a ser la de siempre. */
+    modoInvitado = false;
+    mostrarReto();
+    await new Promise(r => setTimeout(r, 150));
+    const conCuenta = sub.textContent;
+    modoInvitado = true;
+
+    return { deInvitado, conCuenta, esperado: t('inv_que_es'), normal: t('prompt_sub'),
+             visible: getComputedStyle(document.getElementById('drawing-prompts')).opacity !== '0' };
+  });
+  chk(explica.deInvitado === explica.esperado,
+      'sin cuenta, debajo de la pregunta se explica qué es la app', explica);
+  chk(explica.conCuenta === explica.normal,
+      'y con cuenta vuelve a ser «empieza a dibujar»', explica);
+  chk(explica.visible, 'la línea se ve, dentro del lienzo y sin tapar nada');
+
+  /* La marca de «ya vio la bienvenida» va por CUENTA, no por navegador.
+     Jose creaba cuentas nuevas y no le salían, porque ya las había visto
+     en ese navegador. */
+  const porCuenta = await p.evaluate(() => ({
+    hayFuncion: typeof clavePrimeraVez === 'function',
+    clave: typeof clavePrimeraVez === 'function' ? clavePrimeraVez() : null,
+  }));
+  chk(porCuenta.hayFuncion,
+      'la marca de la bienvenida se calcula por cuenta, no por navegador', porCuenta);
+
   /* ── 6. Nada de esto escribe en Firestore ──────────────────────────── */
   const sinEscribir = await p.evaluate(() => ({
     sinSesion: !(typeof auth !== 'undefined' && auth && auth.currentUser),

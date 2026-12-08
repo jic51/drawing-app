@@ -143,6 +143,69 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
         { exportarS: (r.relojMs/1000).toFixed(1), videoS: (r.durVideo||0).toFixed(1) });
   }
 
+  /* ── ACELERAR ES EL ÚLTIMO RECURSO ──────────────────────────────────
+     Jose, con un dibujo que llenó el lienzo: «apareció el mensaje que
+     decía 61s ×2, pero el vídeo descargado es mucho más rápido que el
+     original». Funcionaba como acordamos, pero saltaba antes de lo
+     necesario: apretaba las pausas a 250 ms y, si aun así sobraba,
+     aceleraba TODO —incluido el trazo, que es el dibujo—.
+
+     Ahora prueba pausas cada vez más cortas antes de tocar la velocidad. */
+  const pausas = await p.evaluate(() => {
+    /* Un dibujo largo de verdad: 400 trazos con un segundo de pausa entre
+       cada uno. Antes: 400 s de pausas -> acelerado. */
+    const t0 = Date.now() - 500000;
+    const segs = [];
+    for (let i = 0; i < 400; i++) {
+      segs.push({ tipo:'seg', sid:1, t: t0 + i * 1000,
+                  de:{x:10+(i%50)*7, y:10+(i%40)*8}, a:{x:14+(i%50)*7, y:14+(i%40)*8},
+                  color:'#fff', gw:5 });
+    }
+    trazos = [{ tipo:'inicio', x:10, y:10, h:'lapiz', sid:1, t:t0, origW:400, origH:700 }, ...segs];
+    const prep = prepararVideo(segs);
+    /* Con las pausas al tope viejo, cuánto duraría */
+    const conPausaLarga = comprimirGaps(segs, GAP_VIDEO);
+    return {
+      factor: prep.factor,
+      acelerado: prep.acelerado,
+      segundos: Math.round(prep.cuadros / 30),
+      sinApretar: Math.round((conPausaLarga[conPausaLarga.length - 1].tRel || 0) / 1000),
+      tope: Math.round(VIDEO_TOPE_MS / 1000),
+    };
+  });
+  chk(pausas.sinApretar > pausas.tope,
+      'el dibujo de prueba se pasaba del tope con las pausas de antes', pausas);
+  chk(!pausas.acelerado && pausas.factor === 1,
+      'y ahora NO se acelera: se quita tiempo muerto en vez de trazo', pausas);
+  chk(pausas.segundos <= pausas.tope + 3,
+      'y aun así cabe dentro del tope', pausas);
+
+  /* ── LA FIRMA VA DENTRO DEL DIBUJO ──────────────────────────────────
+     Jose: «se nota que el logo no está dentro del canvas». Iba a la
+     esquina del CUADRO, que con un dibujo 4:5 dentro de un vídeo 9:16 cae
+     fuera de la zona dibujada. */
+  const marca = await p.evaluate(() => {
+    const t0 = Date.now() - 4000;
+    const segs = [];
+    for (let i = 0; i < 60; i++) {
+      segs.push({ tipo:'seg', sid:1, t: t0 + i*30,
+                  de:{x:20+i*8, y:100+(i%50)*6}, a:{x:26+i*8, y:106+(i%50)*6}, color:'#0ff', gw:8 });
+    }
+    /* Un dibujo 4:5, el del ordenador */
+    trazos = [{ tipo:'inicio', x:20, y:100, h:'lapiz', sid:1, t:t0, origW:600, origH:750 }, ...segs];
+    const prep = prepararVideo(segs);
+    const meta = trazos.find(x => x.tipo === 'inicio');
+    const enc = encuadrar(comprimirGaps(segs, GAP_VIDEO), meta.origW, meta.origH, VIDEO_W, VIDEO_H, VIDEO_MARGEN);
+    return { firma: prep.firmaEn, arribaDelDibujo: Math.round(enc.oy), margen: VIDEO_MARGEN };
+  });
+  chk(marca.firma.y > marca.margen + 1,
+      'con un dibujo 4:5, la firma baja hasta donde empieza el dibujo', marca);
+  chk(marca.firma.y >= marca.arribaDelDibujo && marca.firma.y <= marca.arribaDelDibujo + 40,
+      'y queda DENTRO del dibujo, no en la franja de arriba', marca);
+
+  /* Y que la segunda cosa que notó Jose siga teniendo su explicación: el
+     cuadro es 9:16 porque es el formato de las redes, y un 4:5 dentro deja
+     franjas. Eso no es un fallo, pero el marco sí tiene que ser 9:16. */
   /* Y que el tope duro siga existiendo: sin él, dos minutos de dibujo
      darían dos minutos de video. */
   const tope = await p.evaluate(() => ({

@@ -2290,6 +2290,7 @@ const I18N = {
     no_friends_yet: 'Todavía no tienes a nadie aquí',
     login_to_see: 'Inicia sesión para ver tus amigos',
     inv_entrar: 'Entrar',
+    inv_que_es: 'Cada mensaje es un dibujo. Quien lo recibe te ve dibujarlo.',
     baja_por_que: '¿Por qué te vas?',
     baja_sub: 'Opcional, y ayuda de verdad. Nadie más lo lee.',
     baja_m1: 'No tenía con quién usarla',
@@ -2521,6 +2522,7 @@ const I18N = {
     no_friends_yet: 'Nobody here yet',
     login_to_see: 'Log in to see your friends',
     inv_entrar: 'Sign in',
+    inv_que_es: 'Every message is a drawing. Whoever gets it watches you draw it.',
     baja_por_que: 'Why are you leaving?',
     baja_sub: 'Optional, and it genuinely helps. Nobody else reads it.',
     baja_m1: 'I had nobody to use it with',
@@ -2682,7 +2684,9 @@ function applyLang() {
 
   if (typeof pintarSenal === 'function') pintarSenal();
   if (typeof pintarReto === 'function') pintarReto();
-  set('prompt-sub', 'prompt_sub');
+  /* La línea de debajo de la pregunta dice una cosa distinta a un
+     invitado: ver `mostrarReto`. Sin esto, cambiar de idioma la pisaba. */
+  set('prompt-sub', (typeof modoInvitado !== 'undefined' && modoInvitado) ? 'inv_que_es' : 'prompt_sub');
   if (typeof pintarFilaNotif === 'function') pintarFilaNotif();
 
   // ── WebView banner ──
@@ -4733,6 +4737,23 @@ function cambiarFrase(nuevo) {
   return window.SS.frase.cambiar(el, nuevo, cambioEnCurso);
 }
 
+/* QUÉ ES ESTO, PARA QUIEN NO LO SABE.
+
+   Jose, pensando en voz alta: «¿es justo que solo al crear una cuenta el
+   usuario vea los popups de guías diciendo todo lo que hace la app, y no
+   al abrir la app desde el principio? Entiendo que queremos cero fricción,
+   pero no sé si sea la forma correcta».
+
+   Tiene razón y yo me había pasado de frenada. El problema de las tres
+   pantallas no era que existieran: era que TAPABAN el lienzo y no se podía
+   ni dibujar. Pero alguien que llega de un enlace y ve un lienzo en blanco
+   sin saber qué es esto tampoco está servido.
+
+   Así que: una línea, dentro del lienzo, debajo de la pregunta del día. No
+   tapa nada, no hay que cerrarla, y se va sola al primer trazo como la
+   pregunta. Las tres pantallas completas siguen saliendo al crear la
+   cuenta, que es cuando hay algo que explicar de verdad —la bandeja, los
+   amigos, las 24 horas—. */
 function mostrarReto() {
   const el = cajaPrompt(), txt = document.getElementById('prompt-text');
   if (!el || !txt) return;
@@ -4740,6 +4761,8 @@ function mostrarReto() {
   if (!hoy) return;            /* sin retos.js no hay pregunta: salen ideas */
   pintarFrase(t('reto_prompt') + hoy);
   el.classList.add('reto'); el.classList.remove('idea');
+  const sub = document.getElementById('prompt-sub');
+  if (sub) sub.textContent = modoInvitado ? t('inv_que_es') : t('prompt_sub');
   el.style.opacity = '1';
   promptVisible = true;
 }
@@ -5372,10 +5395,27 @@ async function rechazarSolicitud(docId) {
    Se puede saltar desde la primera. Obligar a alguien a leer tres
    pantallas para poder dibujar es la forma más rápida de perderlo.
    ══════════════════════════════════════════════════════ */
+/* LA MARCA ES DE LA CUENTA, NO DEL NAVEGADOR.
+
+   Jose mandó un vídeo: creaba una cuenta nueva y las tres pantallas no
+   salían. La marca vivía en `ss_primera_vez_v1` a secas, o sea que una vez
+   vistas en ese navegador no volvían nunca — aunque la cuenta fuera otra.
+
+   Con un visitante de verdad no se notaba; con alguien que prueba varias
+   cuentas en el mismo navegador, que es lo que hace Jose todo el rato, sí.
+
+   Ahora la clave lleva el uid. La vieja se sigue mirando para que a quien
+   YA las vio no le vuelvan a salir por este cambio. */
 const CLAVE_PRIMERA_VEZ = 'ss_primera_vez_v1';
+function clavePrimeraVez() {
+  const uid = (firebaseReady && auth && auth.currentUser) ? auth.currentUser.uid : '';
+  return uid ? (CLAVE_PRIMERA_VEZ + '_' + uid) : CLAVE_PRIMERA_VEZ;
+}
 
 function yaVioLaPrimeraVez() {
-  return ls.get(CLAVE_PRIMERA_VEZ) === '1';
+  /* La vieja vale como «ya las vio» para no repetírselas a quien ya
+     estaba dentro antes de este cambio. */
+  return ls.get(clavePrimeraVez()) === '1' || ls.get(CLAVE_PRIMERA_VEZ) === '1';
 }
 
 function mostrarPrimeraVez() {
@@ -5405,7 +5445,7 @@ function mostrarPrimeraVez() {
   if (yaVioLaPrimeraVez()) return;
   /* Se marca ANTES de enseñarla: si algo falla a media pantalla, es
      preferible que no vuelva a salir nunca a que salga cada vez. */
-  try { ls.set(CLAVE_PRIMERA_VEZ, '1'); } catch (e) {}
+  try { ls.set(clavePrimeraVez(), '1'); } catch (e) {}
 
   const pasos = [
     { emoji: '✏️', titulo: t('pv1_t'), texto: t('pv1_d') },
@@ -7261,12 +7301,16 @@ function prepararFirmaVideo(escala, quien) {
    necesitan el replay y el grabador de reserva. Con ella se pide una fase
    concreta, que es lo que necesita el video exacto para que el ciclo del
    arcoíris cierre justo al final del archivo (ver `faseDeCuadro`). */
-function pintarFirmaVideo(tc, fotos, ahora, fase) {
+/* `donde` es opcional: por defecto, la esquina del cuadro. El vídeo le
+   pasa la esquina DEL DIBUJO, que no es lo mismo cuando hay franjas. */
+function pintarFirmaVideo(tc, fotos, ahora, fase, donde) {
   if (!fotos || !fotos.length) return;
   const i = (fase === undefined)
     ? Math.floor(((ahora % FIRMA_CICLO_MS) / FIRMA_CICLO_MS) * fotos.length) % fotos.length
     : ((fase % fotos.length) + fotos.length) % fotos.length;
-  tc.drawImage(fotos[i], VIDEO_MARGEN, VIDEO_MARGEN);
+  const x = donde ? donde.x : VIDEO_MARGEN;
+  const y = donde ? donde.y : VIDEO_MARGEN;
+  tc.drawImage(fotos[i], x, y);
 }
 
 /* ══════════════════════════════════════════════════════
@@ -7464,11 +7508,38 @@ async function codecDelVideo() {
 /* ── Lo común a los dos caminos: el dibujo, el encuadre y las firmas ── */
 function prepararVideo(segs) {
   /* Las pausas se aprietan más que en el replay; los trazos, nunca. */
-  const comp = comprimirGaps(segs, GAP_VIDEO);
+  /* PRIMERO SE QUITA TIEMPO MUERTO; ACELERAR ES EL ÚLTIMO RECURSO.
+
+     Jose, con un dibujo que llenó el lienzo: «apareció el mensaje que
+     decía 61s ×2, pero el vídeo descargado es mucho más rápido que el
+     original, ¿no lo estamos descargando con la misma velocidad?».
+
+     Funcionaba como acordamos —velocidad real salvo que pase del minuto—,
+     pero saltaba antes de lo necesario. Un dibujo largo es largo por dos
+     cosas distintas:
+
+       · el trazo, que ES el dibujo y no se puede tocar sin destruirlo;
+       · las pausas, que son tiempo mirando el lienzo y no cuentan nada.
+
+     Antes las pausas se apretaban a 250 ms y punto; si aun así sobraba, se
+     aceleraba todo. Pero con doscientos trazos, bajar las pausas de 250 a
+     80 ms son veintiocho segundos menos SIN tocar un solo trazo. Mucho
+     mejor que acelerar.
+
+     Así que ahora se prueban pausas cada vez más cortas, y solo si con las
+     más cortas posibles sigue pasándose del tope se acelera — y entonces
+     bastante menos que antes. En el dibujo de Jose, de ×2 a no acelerar
+     nada. */
+  const PAUSAS = [GAP_VIDEO, 160, 100, 60];
+  let comp = comprimirGaps(segs, PAUSAS[0]);
+  for (let i = 1; i < PAUSAS.length; i++) {
+    if ((comp[comp.length - 1].tRel || 1) <= VIDEO_TOPE_MS) break;
+    comp = comprimirGaps(segs, PAUSAS[i]);
+  }
   const msReal = comp[comp.length - 1].tRel || 1;
 
-  /* Velocidad real. Solo si aun con las pausas apretadas se pasa del tope
-     duro se acelera, y lo mínimo que haga falta. */
+  /* Y si ni con las pausas al mínimo cabe, entonces sí: lo mínimo que haga
+     falta, y se le dice a quien lo descarga. */
   const factor = msReal > VIDEO_TOPE_MS ? VIDEO_TOPE_MS / msReal : 1;
   const msVideo = msReal * factor;
 
@@ -7511,6 +7582,27 @@ function prepararVideo(segs) {
   const oh = (meta && meta.origH) || Math.round(cv.height / DPR);
   const { scale: k, ox, oy } = encuadrar(comp, ow, oh, VIDEO_W, VIDEO_H, VIDEO_MARGEN);
 
+  /* DÓNDE VA LA FIRMA, Y POR QUÉ NO EN LA ESQUINA DEL CUADRO.
+
+     Jose: «en el vídeo se nota que el logo no está dentro del canvas, y
+     que el vídeo completo es más grande que el canvas donde se dibuja
+     porque hay espacio considerable arriba con el logo y abajo».
+
+     Lo segundo es geometría y no tiene truco: el lienzo del ordenador es
+     4:5 y el vídeo es 9:16, el formato de las redes. Un 4:5 dentro de un
+     9:16 deja franjas. Recortar perdería dibujo y un vídeo 4:5 lo
+     encajarían con franjas negras las propias redes.
+
+     Pero lo primero sí se arregla: la firma iba a la esquina del CUADRO,
+     que con franjas cae fuera del dibujo y parece pegada por encima. Ahora
+     va a la esquina del DIBUJO, dentro. Cuando no hay franjas —un dibujo
+     9:16, que es lo normal en el teléfono— queda exactamente donde
+     estaba. */
+  const firmaEn = {
+    x: Math.max(VIDEO_MARGEN, Math.round(ox) + 18),
+    y: Math.max(VIDEO_MARGEN, Math.round(oy) + 18)
+  };
+
   const tmp = document.createElement('canvas');
   tmp.width = VIDEO_W; tmp.height = VIDEO_H;
   const tc = tmp.getContext('2d');
@@ -7537,6 +7629,7 @@ function prepararVideo(segs) {
     comp, factor, acelerado: factor < 1, msVideo, cuadros, ciclos,
     /* EL FONDO ES EL DEL DIBUJO, no el tema de ahora. Ver `fondoDelDibujo`. */
     fondo: fondoDelDibujo(trazos),
+    firmaEn,
     tmp, tc, capa, cc, firmas, siguiente: 0,
     reiniciar() {
       this.cc.save();
@@ -7579,7 +7672,7 @@ function pintarCuadroVideo(prep, i) {
   tc.fillStyle = prep.fondo;
   tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
   tc.drawImage(prep.capa, 0, 0);
-  pintarFirmaVideo(tc, prep.firmas, 0, faseDeCuadro(prep, i));
+  pintarFirmaVideo(tc, prep.firmas, 0, faseDeCuadro(prep, i), prep.firmaEn);
 }
 
 /* ── El camino exacto: cuadro a cuadro, sin reloj ── */
@@ -7678,7 +7771,7 @@ function videoGrabado(prep) {
   tc.fillStyle = prep.fondo;
   tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
   tc.drawImage(prep.capa, 0, 0);
-  pintarFirmaVideo(tc, prep.firmas, 0);
+  pintarFirmaVideo(tc, prep.firmas, 0, undefined, prep.firmaEn);
 
   const stream = prep.tmp.captureStream(VIDEO_FPS);
   const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: VIDEO_BITRATE });
@@ -7716,7 +7809,7 @@ function videoGrabado(prep) {
       tc.fillStyle = prep.fondo;
       tc.fillRect(0, 0, VIDEO_W, VIDEO_H);
       tc.drawImage(prep.capa, 0, 0);
-      pintarFirmaVideo(tc, prep.firmas, ahora);
+      pintarFirmaVideo(tc, prep.firmas, ahora, undefined, prep.firmaEn);
 
       if (ahora - ultimoPct > 120) {
         ultimoPct = ahora;

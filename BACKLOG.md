@@ -98,6 +98,29 @@ que el que sobrevive es el de la raíz.
 
 ---
 
+## 🔴 E1 — la condición que puso Jose
+
+Yo avisé de que migrar las amistades es lo de más riesgo: *«si sale mal, la
+gente deja de verse entre sí»*. Jose: **«hay que impedir que eso pase»**.
+
+Eso no es un comentario, es el requisito. **Si el plan no garantiza que
+nadie pierde un amigo, no se hace.** Cómo se cumple:
+
+1. **Nada se borra.** Las amistades nuevas se CREAN con el id determinista
+   `uidA_uidB`; las viejas se quedan donde están hasta que se compruebe que
+   todo el mundo está en las nuevas.
+2. **Las reglas van las últimas.** Primero conviven los dos formatos con
+   las reglas de ahora —que no rompen nada—, y solo cuando los datos estén
+   bien se cierran.
+3. **Un informe antes de tocar.** Un script que LEE y enseña qué haría:
+   cuántas amistades hay, cuántas migrarían, cuáles son raras (duplicadas,
+   con un uid que ya no existe, sin `status`). Jose lo mira antes.
+4. **Vuelta atrás escrita.** Si algo sale mal, qué comando deshace qué.
+5. **Comprobación después:** el número de amigos de cada persona antes y
+   después tiene que ser el mismo. Si uno solo baja, se para.
+
+---
+
 ## 📝 Anotado el 2026-12-08 — dos cosas vistas en la app publicada
 
 ### 1. Las pantallas de bienvenida no salen al crear una cuenta
