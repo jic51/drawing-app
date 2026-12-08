@@ -1236,6 +1236,29 @@ document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
     allPoints.push([cx + Math.cos(a) * Math.min(r, 12), cy - 5 + Math.sin(a) * Math.min(r, 12)]);
   }
 
+  /* EL DIBUJO ENTERO, YA. Jose, grabando la landing: un rectángulo blanco
+     y vacío donde debería estar el dibujo.
+
+     No estaba roto: la animación espera a que el splash termine —unos tres
+     segundos— para no robarle el hilo al logo, y hasta entonces el lienzo
+     enseñaba su fondo blanco a secas. Tres segundos de caja blanca es lo
+     primero que ve quien llega.
+
+     Ahora se pinta el dibujo terminado de una vez, sin animar, nada más
+     montar el lienzo. Cuesta un cuadro. Cuando el splash se va, se borra y
+     empieza la animación de verdad: quien llegue ve un dibujo desde el
+     primer instante, y luego lo ve dibujarse. */
+  (function dibujoDeEntrada() {
+    for (let i = 1; i < allPoints.length; i++) {
+      ctx.beginPath();
+      ctx.moveTo(allPoints[i - 1][0], allPoints[i - 1][1]);
+      ctx.lineTo(allPoints[i][0], allPoints[i][1]);
+      ctx.strokeStyle = hslColor(i / allPoints.length);
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+  })();
+
   let ptIdx = 0;
   const SPEED = 3, PAUSE = 120;
   let pauseCount = 0;
@@ -1281,7 +1304,12 @@ document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
      bloqueadas, así que falta justo lo pesado), así que esto es la causa
      más probable, no una confirmada. */
   const arranca = () => {
-    if (document.documentElement.dataset.heroListo) { animate(); return; }
+    if (document.documentElement.dataset.heroListo) {
+      /* Se borra el dibujo de entrada y empieza el que se ve hacerse. */
+      ctx.clearRect(0, 0, W, H);
+      animate();
+      return;
+    }
     setTimeout(arranca, 120);
   };
   arranca();

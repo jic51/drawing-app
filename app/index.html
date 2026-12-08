@@ -3816,6 +3816,12 @@ function finalizarLogin(username, displayName, photoURL) {
      escondido vuelva. */
   modoInvitado = false;
   document.body.classList.remove('invitado');
+  /* Y se repintan los textos que dependen del modo. Sin esto, la franja de
+     abajo se quedaba diciendo «dibuja, la cuenta viene al enviarlo» DESPUÉS
+     de haber entrado —con los amigos ya en el carrusel—, que es lo que vio
+     Jose en su vídeo. Lo pinta `applyLang`, que ya sabe qué poner en cada
+     modo; repetir aquí los textos sería volver a tener dos sitios. */
+  if (typeof applyLang === 'function') applyLang();
   usuario = username || displayName;
   /* En la cabecera sales con TU @usuario, no con tu nombre de Google.
 
@@ -5619,7 +5625,7 @@ async function abrirEnviadas() {
   titulo.textContent = t('sol_esperando_titulo');
   caja.appendChild(titulo);
 
-  enviadasCache.forEach(e => {
+  (enviadasCache || []).forEach(e => {
     const fila = document.createElement('div');
     fila.style.cssText = 'display:flex;align-items:center;gap:11px;padding:9px 0;'
       + 'border-bottom:1px solid var(--border)';
@@ -5898,12 +5904,29 @@ function fallo(donde, e, textoHumano) {
    los datos llegan por la escucha viva, así que esto puede llamarse en
    cada cambio sin coste. */
 function pintarCarrusel() {
+  /* `amigosCache` nace en `null` A PROPÓSITO: null es «todavía no sé» y
+     `[]` es «sé que no tienes ninguno», y Ajustes usa esa diferencia para
+     no enseñar «no tienes amigos» antes de haber preguntado.
+
+     Pero aquí se leía `.length` directo, y al entrar `buildCarousel()`
+     pinta ANTES de que llegue la primera respuesta. Resultado: un
+     TypeError dentro de `finalizarLogin`, que además corta todo lo que va
+     después —la bandeja, la presencia, el borrador recuperado, el splash—.
+     Lo destapó la prueba nueva al llamar a `finalizarLogin` de verdad.
+
+     Aquí la distinción no sirve de nada: para pintar, «no sé» y «ninguno»
+     se dibujan igual. Así que se trabaja sobre listas, y la diferencia la
+     sigue llevando `_amistadesSabidas`, que es de quien es. */
+  const amigos      = amigosCache      || [];
+  const solicitudes = solicitudesCache || [];
+  const enviadas    = enviadasCache    || [];
+
   const vistas = amistadesYaVistas();
   const sel = new Set(seleccionados);
 
   carouselEl.innerHTML = '';
 
-  const hayAlgo = amigosCache.length || solicitudesCache.length || enviadasCache.length;
+  const hayAlgo = amigos.length || solicitudes.length || enviadas.length;
   /* «Añade amigos» solo cuando se SABE que no hay ninguno. Antes se pintaba
      nada más arrancar, antes de que llegara la primera respuesta, así que
      si la escucha se caía ahí se quedaba — enseñándole a Jose un carrusel
@@ -5966,23 +5989,23 @@ function pintarCarrusel() {
   const visible = c => !estaBloqueado(c.id);
 
   /* Primero lo que pide una decisión, después lo nuevo, después el resto. */
-  solicitudesCache.filter(visible).forEach(c => carouselEl.appendChild(circulo(c, 'pendiente')));
+  solicitudes.filter(visible).forEach(c => carouselEl.appendChild(circulo(c, 'pendiente')));
   /* Los nuevos primero. Antes esto NO miraba la antigüedad, así que un
      amigo de hace meses que nunca tocaste seguía saliendo el primero. */
-  const nuevos = amigosCache.filter(a => visible(a) &&  esAmistadNueva(a, vistas));
-  const resto  = amigosCache.filter(a => visible(a) && !esAmistadNueva(a, vistas));
+  const nuevos = amigos.filter(a => visible(a) &&  esAmistadNueva(a, vistas));
+  const resto  = amigos.filter(a => visible(a) && !esAmistadNueva(a, vistas));
   nuevos.forEach(c => carouselEl.appendChild(circulo(c, 'amigo')));
   resto.forEach(c => carouselEl.appendChild(circulo(c, 'amigo')));
   /* Todas las enviadas en UN círculo, no uno por persona: son cosas sobre
      las que no puedes hacer nada, y cada una ocupaba un hueco en una fila
      donde todo lo demás sí se puede tocar para enviarle. */
-  if (enviadasCache.length) {
+  if (enviadas.length) {
     const esp = document.createElement('div');
     esp.className = 'citem esperando';
     esp.innerHTML = '<div class="cwrap" style="background:var(--surface2);'
       + 'border:2px dashed var(--border);border-radius:50%;display:flex;'
       + 'align-items:center;justify-content:center;"><span style="font-size:1.1rem">⏳</span>'
-      + '<span class="cuenta-esperando">' + enviadasCache.length + '</span></div>'
+      + '<span class="cuenta-esperando">' + enviadas.length + '</span></div>'
       + '<span class="cname">' + esc(t('sol_esperando')) + '</span>';
     esp.addEventListener('click', abrirEnviadas);
     carouselEl.appendChild(esp);
@@ -6169,7 +6192,7 @@ async function desbloquear(otroUid) {
    eliminó, o a quien tú eliminaste. */
 function sigueSiendoAmigo(toUid) {
   if (!Array.isArray(amigosCache)) return true;   /* aún no se sabe */
-  return amigosCache.some(a => a.id === toUid);
+  return (amigosCache || []).some(a => a.id === toUid);
 }
 
 /* ══════════════════════════════════════════════════════

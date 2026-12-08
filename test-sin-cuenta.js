@@ -230,6 +230,39 @@ async function garabatear(p, trazos = 25) {
   chk(porCuenta.hayFuncion,
       'la marca de la bienvenida se calcula por cuenta, no por navegador', porCuenta);
 
+  /* ── 5c. AL ENTRAR, LOS TEXTOS DE INVITADO SE VAN ──────────────────
+     Jose grabó un vídeo: ya había entrado —sus amigos estaban en el
+     carrusel— y la franja de abajo seguía diciendo «dibuja, la cuenta
+     viene al enviarlo». */
+  const alEntrar = await p.evaluate(async () => {
+    const franja = () => document.getElementById('strip-label').textContent.trim();
+    const deInvitado = franja();
+    /* Entrar de verdad pasa por `finalizarLogin`, que es quien tiene que
+       dejarlo todo en su sitio. */
+    finalizarLogin('jose', 'Jose', null);
+    await new Promise(r => setTimeout(r, 200));
+    const conCuenta = franja();
+    return {
+      deInvitado, conCuenta,
+      esperadoInvitado: t('inv_strip'),
+      esperadoCuenta: t('send_to'),
+      sigueInvitado: modoInvitado,
+      claseFuera: !document.body.classList.contains('invitado'),
+      subFuera: document.getElementById('prompt-sub').textContent !== t('inv_que_es'),
+    };
+  });
+  chk(alEntrar.deInvitado === alEntrar.esperadoInvitado,
+      'sin cuenta la franja invita a dibujar', alEntrar);
+  chk(alEntrar.conCuenta.startsWith(alEntrar.esperadoCuenta),
+      'y al ENTRAR vuelve a «Enviar a» (era el fallo del vídeo)', alEntrar);
+  chk(!alEntrar.sigueInvitado && alEntrar.claseFuera,
+      'y el modo invitado queda apagado del todo', alEntrar);
+  chk(alEntrar.subFuera,
+      'la línea de «qué es esto» también se va al entrar', alEntrar);
+
+  /* Se vuelve a invitado para lo que queda de prueba. */
+  await p.evaluate(() => { modoInvitado = true; document.body.classList.add('invitado'); usuario = null; });
+
   /* ── 6. Nada de esto escribe en Firestore ──────────────────────────── */
   const sinEscribir = await p.evaluate(() => ({
     sinSesion: !(typeof auth !== 'undefined' && auth && auth.currentUser),

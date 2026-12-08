@@ -214,6 +214,44 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
     await p.close();
   }
 
+  /* ── 6. LA LANDING NO ENSEÑA UNA CAJA BLANCA VACÍA ────────────────
+     Jose grabó la landing: un rectángulo blanco y vacío donde debería
+     estar el dibujo. No estaba roto —la animación espera a que el splash
+     termine, unos tres segundos, para no robarle el hilo al logo— pero
+     tres segundos de caja blanca es lo primero que ve quien llega.
+
+     Ahora el dibujo se pinta entero de una vez al montar el lienzo, y
+     cuando el splash se va se borra y empieza la animación de verdad. */
+  {
+    const p = await b.newPage({ viewport: { width: 1000, height: 820 } });
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(SITIO.pagina('index.html'));
+
+    const pintados = async () => p.evaluate(() => {
+      const cv = document.getElementById('hero-canvas');
+      if (!cv) return -1;
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 10) n++;
+      return n;
+    });
+
+    await p.waitForTimeout(900);
+    const alLlegar = await pintados();
+    chk(alLlegar > 1000,
+        'al llegar a la landing el dibujo YA está, no una caja blanca',
+        { pixeles: alLlegar });
+
+    /* Y luego se anima de verdad: se borra y se vuelve a dibujar. */
+    await p.waitForTimeout(4500);
+    const despues = await pintados();
+    chk(despues > 1000, 'y pasados unos segundos sigue habiendo dibujo', { pixeles: despues });
+
+    const propios = erroresDeLaApp(errs);
+    if (propios.length) chk(false, 'errores en la landing', propios.slice(0, 2));
+    await p.close();
+  }
+
   await b.close(); await SITIO.cerrar();
   console.log(f ? `\n❌ ${f} fallo(s)` : '\n✅ los detalles de Jose');
   process.exit(f ? 1 : 0);
