@@ -33,6 +33,13 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==u
   /* Firebase está bloqueado aquí, así que se imita lo justo: el camino que
      va del snapshot de la bandeja al aviso y al marcado de visto. */
   await p.evaluate(() => {
+    /* Sin Firebase la app arranca en modo invitado (R2), y la bandeja es
+       una de las puertas que piden cuenta: `abrirInbox` mandaría al
+       registro en vez de abrirse. Aquí se prueba lo que ve alguien que YA
+       entró, así que se finge la sesión. */
+    modoInvitado = false;
+    document.body.classList.remove('invitado');
+    usuario = 'jose';
     document.querySelectorAll('#splash-screen,#auth-screen').forEach(e => e.style.display = 'none');
     document.getElementById('app').style.display = 'flex';
     setupCanvas();
