@@ -8706,6 +8706,11 @@ function volarAlHeader() {
       const pos = getComputedStyle(ph).backgroundPosition;
       ph.style.backgroundPosition = pos;
       ph.style.animation = 'none';
+      /* El lápiz se para con el nombre. Jose: «la animación dentro de la
+         app se para luego de unos segundos, pero la del lápiz se sigue
+         moviendo infinitamente». Son un solo logo: o se mueven los dos o
+         se paran los dos. */
+      if (window.SS && SS.congelarLapices) SS.congelarLapices(document, true);
     }, 20000);
   }, {once:true});
 }
