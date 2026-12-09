@@ -352,6 +352,138 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
     await p.close();
   }
 
+  /* ── 10. UN SOLO LÁPIZ EN TODAS PARTES ───────────────────────────
+     Jose, con tres capturas al lado: «la app en mi teléfono, el email y la
+     landing, 3 lugares donde se ve el logo diferente, y eso que no tengo
+     imágenes del logo en iOS y en Safari». La causa: el logo se escribía
+     «SketchSend ✏️» con el EMOJI dentro del texto, y un emoji lo dibuja el
+     sistema, no la web. */
+  {
+    for (const pag of ['app/index.html', 'index.html']) {
+      const p = await b.newPage({ viewport: { width: 1000, height: 820 } });
+      await p.goto(SITIO.pagina(pag));
+      await p.waitForTimeout(2600);
+      const r = await p.evaluate(() => {
+        const fuente = document.documentElement.outerHTML;
+        const lapices = document.querySelectorAll('.ss-lapiz');
+        const uno = lapices[0];
+        const cs = uno ? getComputedStyle(uno) : null;
+        return {
+          /* Ni un emoji suelto en ningún logo. */
+          quedanEmojis: (fuente.match(/SketchSend\s*\u270f/g) || []).length,
+          cuantos: lapices.length,
+          /* El trazado viene del archivo compartido. */
+          compartido: !!(window.SS && window.SS.LAPIZ && window.SS.LAPIZ.length === 3),
+          /* Y se pinta: con máscara y el degradado del logo. */
+          conMascara: !!(cs && (cs.webkitMaskImage || cs.maskImage || '').includes('svg')),
+          animado: !!(cs && cs.animationName && cs.animationName !== 'none'),
+        };
+      });
+      chk(r.quedanEmojis === 0, `[${pag}] no queda ningún logo con el emoji ✏️`, r);
+      chk(r.cuantos > 0, `[${pag}] el lápiz se pinta`, r);
+      chk(r.compartido, `[${pag}] y sale de marca.js, el archivo compartido`, r);
+      chk(r.conMascara && r.animado,
+          `[${pag}] con el mismo degradado del logo, y en movimiento`, r);
+      await p.close();
+    }
+
+    /* Y el de la firma del vídeo y la imagen: el MISMO trazado. */
+    const p2 = await b.newPage({ viewport: { width: 700, height: 500 } });
+    await p2.goto(SITIO.pagina('app/index.html'));
+    await p2.waitForTimeout(2600);
+    const firma = await p2.evaluate(() => {
+      const fuente = [...document.querySelectorAll('script')].map(x => x.textContent).join('\n');
+      /* Sin lápiz, para comparar */
+      const pinta = (conLapiz) => {
+        const c = document.createElement('canvas'); c.width = 190; c.height = 60;
+        const x = c.getContext('2d');
+        const orig = window.SS.lapizEnCanvas;
+        if (!conLapiz) window.SS.lapizEnCanvas = () => {};
+        usuario = 'jose';
+        dibujarFirma(x, 190, 60, false, 'jose');
+        window.SS.lapizEnCanvas = orig;
+        const d = x.getImageData(0, 0, 190, 60).data;
+        let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 10) n++;
+        return n;
+      };
+      return {
+        sinEmojiEnLaFirma: !/const logoText = 'SketchSend\s*\u270f/.test(fuente),
+        conLapiz: pinta(true),
+        sinLapiz: pinta(false),
+      };
+    });
+    chk(firma.sinEmojiEnLaFirma,
+        'la firma del vídeo y la imagen tampoco usa el emoji', firma);
+    chk(firma.conLapiz > firma.sinLapiz + 20,
+        'y el lápiz se pinta de verdad en el canvas', firma);
+    await p2.close();
+  }
+
+  /* ── 11. EL DIBUJO SOBREVIVE A RECARGAR (idea de Jose) ────────────
+     «¿Qué tal si al recargar la página se guarda el dibujo que está hecho
+     y no se lo borra? Actualmente se lo borra y aparece el lienzo en
+     blanco.» */
+  {
+    const c = await b.newContext({ viewport: { width: 420, height: 880 } });
+    const p = await c.newPage();
+    await p.goto(SITIO.pagina('app/index.html'));
+    await p.waitForTimeout(2600);
+
+    const caja = await p.evaluate(() => { const r = cv.getBoundingClientRect(); return { x:r.x, y:r.y, w:r.width, h:r.height }; });
+    await p.mouse.move(caja.x + 30, caja.y + 60);
+    await p.mouse.down();
+    for (let i = 0; i < 20; i++) { await p.mouse.move(caja.x + 30 + i * 7, caja.y + 60 + (i % 9) * 6); await p.waitForTimeout(12); }
+    await p.mouse.up();
+    await p.waitForTimeout(700);     /* el guardado espera 400 ms */
+
+    const antes = await p.evaluate(() => trazos.filter(t2 => t2.tipo === 'seg').length);
+    chk(antes > 10, 'se dibujó algo para la prueba', { segmentos: antes });
+
+    await p.reload();
+    await p.waitForTimeout(2800);
+    const despues = await p.evaluate(() => trazos.filter(t2 => t2.tipo === 'seg').length);
+    chk(despues === antes, 'tras RECARGAR el dibujo sigue entero', { antes, despues });
+
+    /* Y otra vez: antes sobrevivía a una recarga y no a la siguiente. */
+    await p.reload();
+    await p.waitForTimeout(2800);
+    const otraVez = await p.evaluate(() => trazos.filter(t2 => t2.tipo === 'seg').length);
+    chk(otraVez === antes, 'y a la SEGUNDA recarga también', { antes, otraVez });
+
+    /* Limpiar sí lo tira: si no, recargar resucitaría lo que acabas de tirar. */
+    await p.evaluate(() => limpiarCanvas());
+    await p.waitForTimeout(300);
+    await p.reload();
+    await p.waitForTimeout(2800);
+    const traslimpiar = await p.evaluate(() => trazos.filter(t2 => t2.tipo === 'seg').length);
+    chk(traslimpiar === 0, 'pero al limpiar el lienzo, recargar no lo resucita', { traslimpiar });
+    await c.close();
+  }
+
+  /* ── 12. EL TOAST DICE QUE TE OYÓ ────────────────────────────────
+     Jose: «al tocar varias veces el mismo botón el toast es estático y no
+     sé si el botón funcionó o es el mismo de antes». */
+  {
+    const p = await b.newPage({ viewport: { width: 420, height: 880 } });
+    await p.goto(SITIO.pagina('app/index.html'));
+    await p.waitForTimeout(2600);
+    const r = await p.evaluate(async () => {
+      const el = document.getElementById('toast');
+      toast('uno');
+      await new Promise(r2 => setTimeout(r2, 120));
+      const primera = el.classList.contains('otra-vez');
+      toast('uno');                       /* el MISMO texto otra vez */
+      await new Promise(r2 => setTimeout(r2, 60));
+      const repetida = el.classList.contains('otra-vez');
+      const anim = getComputedStyle(el).animationName;
+      return { primera, repetida, anim };
+    });
+    chk(!r.primera, 'la primera vez el toast no salta (solo aparece)', r);
+    chk(r.repetida && r.anim && r.anim !== 'none',
+        'al repetirlo salta, para que se note que te oyó', r);
+    await p.close();
+  }
+
   await b.close(); await SITIO.cerrar();
   console.log(f ? `\n❌ ${f} fallo(s)` : '\n✅ los detalles de Jose');
   process.exit(f ? 1 : 0);

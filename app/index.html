@@ -88,6 +88,8 @@
   <!-- Firebase SDK (compat mode — un solo bundle, sin build step) -->
   <!-- Las preguntas del día. Lo carga también la landing: un solo sitio. -->
   <script src="../retos.js"></script>
+  <!-- El lápiz del logo, el mismo en la app, la landing y el correo. -->
+  <script src="../marca.js"></script>
   <!-- La animación de las frases. La landing usa la misma. -->
   <script src="../frase.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -720,6 +722,17 @@
       transition:opacity 0.25s,transform 0.25s; pointer-events:none; z-index:400; white-space:nowrap;
     }
     #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    /* Jose: «al tocar varias veces el mismo botón el toast es estático y no
+       sé si el botón funcionó o es el mismo de antes». Un aviso que no se
+       mueve cuando lo vuelves a provocar parece un aviso colgado. Este
+       salto de medio segundo dice «sí, te he oído otra vez». */
+    @keyframes toastOtraVez {
+      0%   { transform:translateX(-50%) translateY(0)    scale(1); }
+      35%  { transform:translateX(-50%) translateY(-4px) scale(1.045); }
+      100% { transform:translateX(-50%) translateY(0)    scale(1); }
+    }
+    #toast.otra-vez { animation:toastOtraVez 0.42s cubic-bezier(.34,1.56,.64,1); }
+    @media (prefers-reduced-motion: reduce) { #toast.otra-vez { animation:none; } }
 
     /* ══════════════════════════════════════════════════════
        LA BARRA DE DESCARGA
@@ -1604,7 +1617,7 @@
        estaban, así que el móvil no se entera de que existe. -->
   <div id="viewer-lado">
     <div id="viewer-header">
-      <div class="titulo" style="font-size:1.3rem;">SketchSend ✏️</div>
+      <div class="titulo" style="font-size:1.3rem;">SketchSend<i class="ss-lapiz"></i></div>
       <div id="viewer-context">Every message is a drawing</div>
       <div id="viewer-sender" style="display:none;">
         <img id="viewer-avatar" src="" alt="">
@@ -1630,7 +1643,7 @@
 
 <div id="splash-screen" style="position:fixed;inset:0;background:var(--bg);z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity 0.6s ease;">
 <script>window._splashStart = Date.now();</script>
-  <div class="titulo" id="splash-titulo" style="font-size:clamp(1.4rem, 6vw, 2.4rem);">SketchSend ✏️</div>
+  <div class="titulo" id="splash-titulo" style="font-size:clamp(1.4rem, 6vw, 2.4rem);">SketchSend<i class="ss-lapiz"></i></div>
   <p style="color:var(--muted);font-size:0.95rem;animation:aparecer 1s ease 0.3s both;">Every message is a drawing</p>
   <div style="width:40px;height:3px;background:var(--accent);border-radius:2px;margin-top:8px;animation:pulse 1.5s infinite;"></div>
 </div>
@@ -1642,7 +1655,7 @@
        muro al principio por una trampa en medio. Solo sale si venía
        dibujando. -->
   <button id="volver-lienzo" style="display:none;align-self:flex-start;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:20px;padding:6px 14px;font-family:var(--sans);font-size:0.78rem;cursor:pointer;margin-bottom:6px;">← <span id="lbl-volver-lienzo">Seguir dibujando</span></button>
-  <div class="titulo" id="titulo-fantasma">SketchSend ✏️</div>
+  <div class="titulo" id="titulo-fantasma">SketchSend<i class="ss-lapiz"></i></div>
   <p class="tagline" id="lbl-tagline">Cada mensaje es un dibujo</p>
   <div class="card" style="gap:14px;">
     <h2 style="text-align:center;" id="lbl-welcome">Bienvenido</h2>
@@ -1705,7 +1718,7 @@
     <!-- Row 1: Logo + season badge (always visible) -->
     <div class="hdr-row1">
       <a class="hdr-logo" id="hdr-logo-placeholder" href="../" target="_blank" rel="noopener"
-         title="SketchSend" style="visibility:hidden;text-decoration:none;">SketchSend ✏️</a>
+         title="SketchSend" style="visibility:hidden;text-decoration:none;">SketchSend<i class="ss-lapiz"></i></a>
       <div class="hdr-sep"></div>
       <span class="season-badge" id="season-badge"></span>
       <span class="reto-badge" id="reto-badge"></span>
@@ -3685,6 +3698,14 @@ function hayCuenta() {
 /* El dibujo a medias, guardado fuera de la memoria de la página. */
 const CLAVE_BORRADOR = 'ss_borrador_v1';
 
+/* Se espera un momento por si vienen más trazos seguidos: diez trazos
+   rápidos escriben una vez, no diez. */
+let _guardarTimer = null;
+function guardarBorradorPronto() {
+  clearTimeout(_guardarTimer);
+  _guardarTimer = setTimeout(guardarBorrador, 400);
+}
+
 function guardarBorrador() {
   try {
     if (!trazos.length) { ls.del(CLAVE_BORRADOR); return; }
@@ -3700,12 +3721,13 @@ function recuperarBorrador() {
   let guardado = null;
   try { guardado = ls.get(CLAVE_BORRADOR); } catch (e) { return false; }
   if (!guardado) return false;
-  /* Se borra ANTES de usarlo: si estos trazos reventaran algo, que no
-     vuelvan a cargarse en cada arranque y dejen la app inservible. */
-  try { ls.del(CLAVE_BORRADOR); } catch (e) {}
+  /* NO se borra al recuperarlo. Antes sí, para que un borrador roto no
+     dejara la app inservible — pero eso hacía que el dibujo sobreviviera a
+     UNA recarga y no a la siguiente. Ahora se borra solo si falla, que
+     protege igual y además es más fácil de entender. */
   try {
     const recuperados = JSON.parse(guardado);
-    if (!Array.isArray(recuperados) || !recuperados.length) return false;
+    if (!Array.isArray(recuperados) || !recuperados.length) { ls.del(CLAVE_BORRADOR); return false; }
     trazos = recuperados;
     pilaRedo = [];
     currentStrokeId = trazos.reduce((m, t) => Math.max(m, t.sid || 0), 0);
@@ -3714,6 +3736,7 @@ function recuperarBorrador() {
     return true;
   } catch (e) {
     console.warn('recuperarBorrador:', e.message);
+    try { ls.del(CLAVE_BORRADOR); } catch (e2) {}
     return false;
   }
 }
@@ -4543,6 +4566,15 @@ function pararDibujo(e) {
   if (!fuera) trazos.push({ tipo:'fin', sid:currentStrokeId, t:Date.now() });
   fuera = false;
   actualizarBotones();
+  /* Idea de Jose: «¿qué tal si al recargar la página se guarda el dibujo
+     que está hecho y no se lo borra? Actualmente se lo borra y aparece el
+     lienzo en blanco». Tiene razón y ya había media pieza hecha: el
+     borrador que guarda el dibujo del invitado mientras se registra. Ahora
+     se guarda al terminar CADA trazo, tenga cuenta o no, así que recargar
+     —o que el móvil cierre la pestaña por memoria— deja de costar un
+     dibujo. Se guarda al soltar y no en cada punto: con 6.000 puntos,
+     escribir en cada uno pondría el dibujo a tirones. */
+  guardarBorradorPronto();
 }
 
 cv.addEventListener('pointerdown', iniciarDibujo);
@@ -4655,10 +4687,12 @@ function undo() {
   trazos = trazos.filter(t => t.sid !== lastSid);
   pilaRedo.push(removidos);
   redibujar(); actualizarBotones();
+  guardarBorradorPronto();      /* lo guardado sigue a lo que se ve */
 }
 function redo() {
   if (!pilaRedo.length) return;
   trazos.push(...pilaRedo.pop()); redibujar(); actualizarBotones();
+  guardarBorradorPronto();
 }
 undoBtn.addEventListener('click', undo); redoBtn.addEventListener('click', redo);
 document.addEventListener('keydown', e => {
@@ -4918,6 +4952,9 @@ function limpiarCanvas() {
   const w = cv.width/DPR, h = cv.height/DPR;
   ctx.clearRect(0, 0, w, h); fondoCanvas(ctx, w, h);
   actualizarBotones(); toast(t('canvas_cleared'));
+  /* Limpiar también limpia lo guardado: si no, recargar resucitaría lo que
+     acabas de tirar. */
+  guardarBorrador();
   /* Limpiar es "quiero empezar otra cosa": el mejor momento para volver a
      proponer el reto de la semana en vez de una sugerencia suelta. */
   /* Limpiar es "quiero empezar otra cosa": vuelve el reto, que es la
@@ -7108,8 +7145,12 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
   targetCtx.shadowOffsetX = 0;
   targetCtx.shadowOffsetY = 1;
 
-  /* ══ LOGO RAINBOW con emoji coloreado + DPR nítido ══ */
-  const logoText = 'SketchSend ✏️';
+  /* ══ LOGO RAINBOW + DPR nítido ══
+     El lápiz ya no es el emoji ✏️ sino el trazado de `marca.js`, el mismo
+     que la app y la landing. Un emoji lo dibuja el sistema: Android ponía
+     el suyo, Windows otro, y el GIF del correo el del servidor donde se
+     generó. Cuatro lápices para una marca. */
+  const logoText = 'SketchSend';
   const logoFont = '900 13px Syne, sans-serif';
   const logoX = 8, logoY = 12;
 
@@ -7128,11 +7169,21 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
   tmpX.fillStyle = '#000';
   tmpX.fillText(logoText, logoX, logoY);
 
+  /* El lápiz, pegado al texto y del mismo alto. Va ANTES del degradado
+     para que lo coja igual que las letras: una sola marca, un solo
+     arcoíris. */
+  const anchoTexto = tmpX.measureText(logoText).width;
+  const altoLapiz = 12;
+  let anchoLapiz = 0;
+  if (window.SS && SS.lapizEnCanvas) {
+    anchoLapiz = altoLapiz + 2;
+    SS.lapizEnCanvas(tmpX, logoX + anchoTexto + 2, logoY - altoLapiz / 2, altoLapiz, '#000');
+  }
+
   /* Paso 2: gradiente rainbow como máscara */
   tmpX.globalCompositeOperation = 'source-in';
 
-  const measured = tmpX.measureText(logoText);
-  const textW = measured.width;
+  const textW = anchoTexto + anchoLapiz;
   const cycleW = textW * 2; /* 200% — igual que CSS background-size:200% */
 
   /*
@@ -8348,8 +8399,20 @@ function cerrarReplay() {
 ══════════════════════════════════════════════════════ */
 function toast(msg) {
   const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 3000);
+  /* Si ya estaba fuera —sobre todo con el MISMO texto— hay que dar señal
+     de que esta pulsación también se registró. Reiniciar la animación
+     obliga a quitar la clase, forzar un reflow y volver a ponerla: sin el
+     reflow el navegador no ve ningún cambio y no la repite. */
+  const yaEstaba = t.classList.contains('show');
+  t.textContent = msg;
+  t.classList.add('show');
+  if (yaEstaba) {
+    t.classList.remove('otra-vez');
+    void t.offsetWidth;
+    t.classList.add('otra-vez');
+  }
+  clearTimeout(t._t);
+  t._t = setTimeout(() => { t.classList.remove('show'); t.classList.remove('otra-vez'); }, 3000);
 }
 
 /* ══════════════════════════════════════════════════════
@@ -8507,7 +8570,7 @@ function genAvatar(nombre) {
 ══════════════════════════════════════════════════════ */
 const volador = document.createElement('div');
 volador.id = 'titulo-volador';
-volador.textContent = 'SketchSend ✏️';
+volador.innerHTML = 'SketchSend<i class="ss-lapiz"></i>';
 document.body.appendChild(volador);
 
 function posicionarVoladorEnLogin() {
@@ -8947,7 +9010,7 @@ function despedirse() {
   const logo = document.createElement('div');
   logo.className = 'titulo';
   logo.style.cssText = 'font-size:clamp(1.6rem,7vw,2.6rem);opacity:1;';
-  logo.textContent = 'SketchSend ✏️';
+  logo.innerHTML = 'SketchSend<i class="ss-lapiz"></i>';
 
   const h = document.createElement('div');
   h.style.cssText = 'font-size:1.15rem;font-weight:700;color:var(--text);margin-top:6px;';

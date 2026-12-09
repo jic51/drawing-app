@@ -269,7 +269,9 @@ img { max-width: 100%; height: auto; display: block; }
 
 /* ══ LOGO CANÓNICO — idéntico al .titulo de la app ══
    NO modificar sin actualizar .titulo en sketchsendv14.html.
-   Todo lugar que muestre "SketchSend ✏️" debe usar .ss-logo. */
+   Todo lugar que muestre el logo debe usar .ss-logo, y el lápiz sale de
+   `marca.js` (clase .ss-lapiz) para que sea el mismo en la app, aquí y en
+   el correo. Nunca el emoji: lo dibuja el sistema y cambia en cada uno. */
 .ss-logo {
   font-family: 'Syne', sans-serif;
   font-weight: 800;
@@ -767,6 +769,8 @@ footer {
 </style>
 <!-- Las preguntas del día. El mismo archivo que carga la app: un solo sitio. -->
 <script src="retos.js"></script>
+<!-- El lápiz del logo, el mismo que la app y el correo. -->
+<script src="marca.js"></script>
 <!-- La animación de las frases. La app usa la misma. -->
 <script src="frase.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -776,12 +780,12 @@ footer {
 
 <!-- ══ SPLASH ══ -->
 <div id="landing-splash" style="position:fixed;inset:0;z-index:9999;background:#0e0e14;display:flex;align-items:center;justify-content:center;transition:opacity 0.5s;">
-  <div id="landing-splash-logo" class="ss-logo" style="font-size:clamp(1.5rem,7.5vw,5rem);">SketchSend ✏️</div>
+  <div id="landing-splash-logo" class="ss-logo" style="font-size:clamp(1.5rem,7.5vw,5rem);">SketchSend<i class="ss-lapiz"></i></div>
 </div>
 
 <!-- ══ NAV FIJO ══ -->
 <nav class="nav" id="nav">
-  <a href="#top" class="ss-logo nav-logo">SketchSend ✏️</a>
+  <a href="#top" class="ss-logo nav-logo">SketchSend<i class="ss-lapiz"></i></a>
   <div class="nav-spacer"></div>
   <div class="lang-toggle">
     <button id="btn-en" class="active" onclick="setLang('en')">EN</button>
@@ -792,7 +796,7 @@ footer {
 
 <!-- ══ HERO ══ -->
 <section class="hero" id="top">
-  <div class="ss-logo hero-logo" style="visibility:hidden;">SketchSend ✏️</div>
+  <div class="ss-logo hero-logo" style="visibility:hidden;">SketchSend<i class="ss-lapiz"></i></div>
   <div class="hero-tagline" data-i18n="hero_tagline">A question a day. You answer it with a drawing.</div>
   <div class="hero-subtitle" data-i18n="hero_subtitle">Draw it in 30 seconds and send it to your people. They watch you draw it. Tomorrow it is gone.</div>
 
@@ -1003,7 +1007,7 @@ footer {
 <footer>
   <div class="foot-grid">
     <div>
-      <div class="ss-logo footer-logo">SketchSend ✏️</div>
+      <div class="ss-logo footer-logo">SketchSend<i class="ss-lapiz"></i></div>
       <p class="foot-tagline" data-i18n="foot_tagline">A messaging app where every message is a drawing. Made with ✏️ and ❤️</p>
     </div>
     <div class="foot-col">
