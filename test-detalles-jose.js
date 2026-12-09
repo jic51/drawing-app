@@ -484,6 +484,92 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
     await p.close();
   }
 
+  /* ── 13. TU PROPIO ENLACE ─────────────────────────────────────────
+     Jose: «no podemos copiar el link de un dibujo que nosotros creamos,
+     solo enviarlo a alguien dentro de la app, pero la persona que lo
+     recibe sí puede copiar el link público. Eso está mal y debería ser al
+     revés». */
+  {
+    const c = await b.newContext({ viewport: { width: 1000, height: 880 },
+                                   permissions: ['clipboard-read', 'clipboard-write'] });
+    const p = await c.newPage();
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(SITIO.pagina('app/index.html'));
+    await p.waitForTimeout(2600);
+
+    /* Sin cuenta: el botón existe y explica, no falla en silencio. */
+    const sinCuenta = await p.evaluate(async () => {
+      trazos = [{ tipo:'inicio', x:1, y:1, h:'lapiz', sid:1, t:Date.now(), origW:400, origH:700 },
+                { tipo:'seg', sid:1, t:Date.now(), de:{x:1,y:1}, a:{x:40,y:40}, color:'#fff', gw:5 }];
+      document.getElementById('enlace-btn').click();
+      await new Promise(r => setTimeout(r, 250));
+      return { login: getComputedStyle(document.getElementById('auth-screen')).display !== 'none',
+               titulo: document.getElementById('lbl-welcome').textContent,
+               esperado: t('inv_por_enlace') };
+    });
+    chk(sinCuenta.login && sinCuenta.titulo === sinCuenta.esperado,
+        'sin cuenta, el enlace explica que hace falta una', sinCuenta);
+
+    /* Con cuenta: crea UN documento, con to:'publico', y comparte la URL. */
+    const conCuenta = await p.evaluate(async () => {
+      volverAlLienzo();
+      await new Promise(r => setTimeout(r, 150));
+      modoInvitado = false; document.body.classList.remove('invitado'); usuario = 'jose';
+      window.hayCuenta = () => true;
+
+      /* `db` y `auth` son `let` de nivel superior: asignarlos por
+         `window.` crea otra propiedad y la app sigue viendo la suya. La
+         evaluación indirecta sí llega al ámbito global. */
+      window.__escritos = [];
+      window.__n = 0;
+      (0, eval)("auth = { currentUser: { uid: 'u1', displayName: 'Jose' } };"
+             + "db = { collection: function(){ return { add: function(d){ window.__escritos.push(d);"
+             + " return Promise.resolve({ id: 'ID' + (++window.__n) }); } }; } };");
+      const escritos = window.__escritos;
+      if (!window.firebase) window.firebase = {};
+      if (!firebase.firestore) firebase.firestore = {};
+      if (!firebase.firestore.FieldValue) firebase.firestore.FieldValue = { serverTimestamp: () => 'TS' };
+      const compartidas = [];
+      const origC = window.compartirEnlace;
+      window.compartirEnlace = async (titulo, url) => { compartidas.push(url); };
+
+      await copiarEnlaceDelDibujo();
+      await new Promise(r => setTimeout(r, 200));
+      /* Otra vez, sin tocar el dibujo: no debe crear otro. */
+      await copiarEnlaceDelDibujo();
+      await new Promise(r => setTimeout(r, 200));
+      /* Y ahora con un trazo más: ese sí es otro dibujo. */
+      trazos.push({ tipo:'seg', sid:1, t:Date.now(), de:{x:40,y:40}, a:{x:80,y:80}, color:'#fff', gw:5 });
+      await copiarEnlaceDelDibujo();
+      await new Promise(r => setTimeout(r, 200));
+
+      window.compartirEnlace = origC;
+      return {
+        documentos: escritos.length,
+        destinos: escritos.map(d => d.to),
+        tieneTrazos: escritos.every(d => Array.isArray(d.strokes) && d.strokes.length > 0),
+        caduca: escritos.every(d => !!d.expiresAt),
+        urls: compartidas,
+      };
+    });
+
+    chk(conCuenta.documentos === 2,
+        'pulsar dos veces sin cambiar el dibujo NO crea dos enlaces', conCuenta);
+    chk(conCuenta.urls.length === 3 && conCuenta.urls[0] === conCuenta.urls[1]
+        && conCuenta.urls[2] !== conCuenta.urls[0],
+        'se reutiliza el mismo; al añadir un trazo, es otro', conCuenta);
+    chk(conCuenta.destinos.every(d => d === 'publico'),
+        'el dibujo va a «publico», no a la bandeja de nadie', conCuenta);
+    chk(conCuenta.tieneTrazos && conCuenta.caduca,
+        'lleva los trazos y caduca a las 24 h como cualquier otro', conCuenta);
+    chk(conCuenta.urls[0].includes('?view='),
+        'y la URL es la de siempre, que ya sabe abrir el visor', { url: conCuenta.urls[0] });
+
+    const propios = erroresDeLaApp(errs);
+    if (propios.length) chk(false, 'errores de la app', propios.slice(0, 2));
+    await c.close();
+  }
+
   await b.close(); await SITIO.cerrar();
   console.log(f ? `\n❌ ${f} fallo(s)` : '\n✅ los detalles de Jose');
   process.exit(f ? 1 : 0);

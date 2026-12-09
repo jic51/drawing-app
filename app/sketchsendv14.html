@@ -1856,7 +1856,13 @@
   <div class="modal">
     <h3>💾 Guardar dibujo</h3>
     <p>¿En qué formato?</p>
-    <button class="btn btn-p" id="png-btn">⬇️ Imagen (.PNG)</button>
+    <!-- EL PRIMERO: es la forma más rápida de que un dibujo salga de la
+         app, y hasta ahora era la única que faltaba. Jose: «no podemos
+         copiar el link de un dibujo que nosotros creamos, solo enviarlo a
+         alguien dentro de la app, pero la persona que lo recibe sí puede
+         copiar el link público. Eso está mal y debería ser al revés». -->
+    <button class="btn btn-p" id="enlace-btn">🔗 Copiar enlace</button>
+    <button class="btn btn-s" id="png-btn">⬇️ Imagen (.PNG)</button>
     <button class="btn btn-s" id="vid-btn">🎬 Video replay</button>
     <!-- Oculto: el .SKS guarda los trazos en crudo, pero la app aún no
          sabe abrirlo de vuelta ni hay nada que lo consuma, así que para
@@ -2346,6 +2352,12 @@ const I18N = {
     no_friends_yet: 'Todavía no tienes a nadie aquí',
     login_to_see: 'Inicia sesión para ver tus amigos',
     inv_entrar: 'Entrar',
+    inv_por_enlace: 'Crea una cuenta para tener tu enlace',
+    save_enlace: '🔗 Copiar enlace',
+    enlace_creando: 'Creando el enlace…',
+    enlace_titulo: 'Mira este dibujo',
+    enlace_listo: 'Enlace copiado — cualquiera puede abrirlo',
+    enlace_fallo: 'No se pudo crear el enlace. Inténtalo otra vez',
     elige_a_quien: 'Elige a quién se lo mandas',
     envio_fallo: 'No se pudo enviar a {q}. Revisa tu conexión e inténtalo otra vez',
     inv_que_es: 'Cada mensaje es un dibujo. Quien lo recibe te ve dibujarlo.',
@@ -2580,6 +2592,12 @@ const I18N = {
     no_friends_yet: 'Nobody here yet',
     login_to_see: 'Log in to see your friends',
     inv_entrar: 'Sign in',
+    inv_por_enlace: 'Create an account to get your link',
+    save_enlace: '🔗 Copy link',
+    enlace_creando: 'Making the link…',
+    enlace_titulo: 'Look at this drawing',
+    enlace_listo: 'Link copied — anyone can open it',
+    enlace_fallo: 'Could not make the link. Try again',
     elige_a_quien: 'Pick who you are sending it to',
     envio_fallo: 'Could not send to {q}. Check your connection and try again',
     inv_que_es: 'Every message is a drawing. Whoever gets it watches you draw it.',
@@ -2825,6 +2843,7 @@ function applyLang() {
   if (modalH) modalH.textContent = t('save_modal_title');
   const modalP = document.querySelector('#modal p');
   if (modalP) modalP.textContent = t('save_modal_sub');
+  set('enlace-btn', 'save_enlace');
   set('png-btn', 'save_png');
   /* La extensión no se escribe a mano: se pregunta al mismo sitio que
      decide en qué va a grabar. Antes el botón decía «.WEBM» siempre, y
@@ -5025,6 +5044,7 @@ async function compartirEnlace(titulo, url) {
 function limpiarCanvas() {
   if (!trazos.length) { toast(t('canvas_clean')); return; }
   pilaRedo = []; trazos = []; currentStrokeId = 0; avisoLimiteMostrado = false;
+  _enlacePublico = null;        /* otro dibujo, otro enlace */
   const w = cv.width/DPR, h = cv.height/DPR;
   ctx.clearRect(0, 0, w, h); fondoCanvas(ctx, w, h);
   actualizarBotones(); toast(t('canvas_cleared'));
@@ -7323,6 +7343,93 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
 
   targetCtx.restore();
 }
+
+/* ══════════════════════════════════════════════════════
+   TU PROPIO ENLACE — compartir un dibujo con quien quieras
+   ────────────────────────────────────────────────────
+   Jose: «actualmente no podemos copiar el link de un dibujo que nosotros
+   creamos, solo podemos enviarlo a alguien dentro de la app, pero la
+   persona que lo recibe sí puede copiar el link público. Eso está mal y
+   debería ser al revés».
+
+   Y tenía razón: el enlace nacía solo al ENVIAR, así que para compartir lo
+   tuyo fuera de la app tenías que mandártelo a alguien primero.
+
+   CÓMO SE HACE, Y POR QUÉ ASÍ.
+
+   El enlace es un documento de `sketches` como cualquier otro, pero con
+   `to: 'publico'` en vez de una persona. Eso no es un truco: es lo que
+   permite hacerlo SIN TOCAR LAS REGLAS, que es donde más daño se hace.
+
+     · `allow create` pide que `from` seas tú y que el destinatario no te
+       haya bloqueado. `meBloqueo('publico')` consulta `users/publico`, que
+       no existe, así que devuelve falso y la creación pasa.
+     · `allow get: if true` ya deja que cualquiera lo abra con el enlace,
+       que es exactamente lo que se quiere aquí.
+     · `expiresAt` va dentro del propio documento, así que hereda el
+       borrado a las 24 horas sin crear ninguna política nueva.
+
+   No va a la bandeja de nadie (nadie tiene el uid 'publico') ni dispara
+   aviso (la función busca el token de `to`, que no existe), ni sale en
+   «enviados», porque ahí no se escribe nada.
+
+   SE REUTILIZA mientras el dibujo no cambie: pulsar dos veces no crea dos
+   documentos. Si se añade un trazo, el enlace siguiente es otro — el
+   anterior se queda con el dibujo tal como estaba, que es lo honesto.
+══════════════════════════════════════════════════════ */
+const DESTINO_PUBLICO = 'publico';
+let _enlacePublico = null;      /* { id, firma } */
+
+/* Una firma barata del dibujo: si cambia, hace falta otro enlace. */
+function firmaDelDibujo() {
+  const segs = trazos.filter(x => x.tipo === 'seg');
+  const ult = segs[segs.length - 1];
+  return segs.length + ':' + (ult ? Math.round(ult.a.x) + ',' + Math.round(ult.a.y) : '');
+}
+
+async function copiarEnlaceDelDibujo() {
+  if (!trazos.some(x => x.tipo === 'seg')) { toast(t('draw_first')); return; }
+  /* Hace falta cuenta porque hay que escribir en Firestore, y porque el
+     enlace lleva tu nombre. */
+  if (modoInvitado || !hayCuenta()) {
+    modalEl.classList.remove('open');
+    pedirCuenta('inv_por_enlace');
+    return;
+  }
+
+  const firma = firmaDelDibujo();
+  if (_enlacePublico && _enlacePublico.firma === firma) {
+    modalEl.classList.remove('open');
+    await compartirEnlace(t('enlace_titulo'), getBaseUrl() + '?view=' + _enlacePublico.id);
+    return;
+  }
+
+  modalEl.classList.remove('open');
+  toast('⏳ ' + t('enlace_creando'));
+  try {
+    const caduca = new Date(Date.now() + 24 * 3600 * 1000);
+    const ref = await db.collection('sketches').add({
+      from: auth.currentUser.uid,
+      fromName: usuario || auth.currentUser.displayName || 'Usuario',
+      to: DESTINO_PUBLICO,
+      toName: null,
+      strokes: trazos,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      expiresAt: caduca,
+      viewed: false,
+      reto: semanaActual()
+    });
+    _enlacePublico = { id: ref.id, firma };
+    const url = getBaseUrl() + '?view=' + ref.id;
+    await compartirEnlace(t('enlace_titulo'), url);
+    toast('🔗 ' + t('enlace_listo'));
+    if (window.posthog) posthog.capture('enlace_propio_creado');
+  } catch (e) {
+    logRemoteError('enlacePropio', e);
+    fallo('enlacePropio', e, t('enlace_fallo'));
+  }
+}
+document.getElementById('enlace-btn').addEventListener('click', copiarEnlaceDelDibujo);
 
 /* ── PNG ── */
 let _downloading = false;
