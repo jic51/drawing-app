@@ -252,6 +252,106 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
     await p.close();
   }
 
+  /* ── 7. NO SE ANUNCIA UN ENVÍO QUE NO OCURRIÓ ─────────────────────
+     Jose: «la app deja enviar un dibujo a alguien que no está
+     seleccionado, o en realidad hace un fake envío, y lo hace parecer
+     real».
+
+     El orden estaba al revés: decía «✅ Enviado» y lanzaba el replay ANTES
+     de mirar si había alguien elegido. Mentir sobre lo que pasó es el peor
+     fallo que puede tener esta app. */
+  {
+    const p = await b.newPage({ viewport: { width: 1000, height: 880 } });
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(SITIO.pagina('app/index.html'));
+    await p.waitForTimeout(2600);
+
+    const r = await p.evaluate(async () => {
+      modoInvitado = false;
+      document.body.classList.remove('invitado');
+      usuario = 'jose';
+      /* En esta caja no hay Firebase, así que `hayCuenta()` diría que no y
+         el envío ni siquiera llegaría a la parte que se quiere probar. Se
+         finge la sesión: lo que se comprueba es el ORDEN de las
+         decisiones, no Firebase. */
+      window.hayCuenta = () => true;
+      /* Un dibujo listo para mandar, y NADIE seleccionado. */
+      const t0 = Date.now();
+      trazos = [{ tipo:'inicio', x:1, y:1, h:'lapiz', sid:1, t:t0, origW:400, origH:700 },
+                { tipo:'seg', sid:1, t:t0+10, de:{x:1,y:1}, a:{x:40,y:40}, color:'#fff', gw:6 }];
+      seleccionados.clear();
+      replyingTo = null;
+
+      /* Se vigilan las dos mentiras: el aviso y el replay. */
+      const avisos = [];
+      const origToast = window.toast;
+      window.toast = m => { avisos.push(String(m)); };
+      let replays = 0;
+      const origReplay = window.iniciarReplay;
+      window.iniciarReplay = () => { replays++; };
+      let escrituras = 0;
+      const origEnviar = window.enviarSketchFirestore;
+      window.enviarSketchFirestore = async () => { escrituras++; };
+
+      document.getElementById('enviar-btn').disabled = false;   /* el caso que vio */
+      document.getElementById('enviar-btn').click();
+      await new Promise(r2 => setTimeout(r2, 700));
+
+      window.toast = origToast;
+      window.iniciarReplay = origReplay;
+      window.enviarSketchFirestore = origEnviar;
+
+      return { avisos, replays, escrituras,
+               dijoEnviado: avisos.some(a2 => a2.includes(t('sent_generic'))),
+               pidioElegir: avisos.some(a2 => a2.includes(t('elige_a_quien'))),
+               botonApagado: document.getElementById('enviar-btn').disabled };
+    });
+
+    chk(!r.dijoEnviado, 'sin nadie elegido NO dice «enviado» (era el fake envío)', r);
+    chk(r.replays === 0, 'ni reproduce el dibujo como si hubiera salido', r);
+    chk(r.escrituras === 0, 'ni escribe nada', r);
+    chk(r.pidioElegir, 'sino que pide elegir a quién', r);
+    chk(r.botonApagado, 'y deja el botón apagado, que es la verdad', r);
+
+    /* ── 8. NO SE DESCARGA UN LIENZO VACÍO ──────────────────────────
+       Jose: «la app puede descargar un dibujo sin tener nada en el canvas,
+       o habiéndolo borrado todo». El vídeo sí lo comprobaba; la imagen no. */
+    const vacio = await p.evaluate(async () => {
+      trazos = [];
+      const avisos = [];
+      const origToast = window.toast;
+      window.toast = m => { avisos.push(String(m)); };
+      let descargas = 0;
+      const origD = window.descargarDataURL;
+      window.descargarDataURL = () => { descargas++; };
+      document.getElementById('png-btn').click();
+      await new Promise(r2 => setTimeout(r2, 400));
+      window.toast = origToast; window.descargarDataURL = origD;
+      return { descargas, aviso: avisos.join(' | '), esperado: t('draw_first') };
+    });
+    chk(vacio.descargas === 0,
+        'con el lienzo vacío NO se descarga la imagen', vacio);
+    chk(vacio.aviso.includes(vacio.esperado),
+        'y dice que hay que dibujar algo primero', vacio);
+
+    /* ── 9. LA BANDEJA VACÍA SE PUEDE TOCAR ─────────────────────────
+       Jose: «al dar clic en la bandeja no pasa nada porque la bandeja está
+       desactivada». `pointer-events:none` la dejaba muerta. */
+    const bandeja = await p.evaluate(() => {
+      bandejaEntrada = [];
+      actualizarBadge();
+      const btn = document.getElementById('inbox-btn');
+      return { gris: btn.classList.contains('empty'),
+               clics: getComputedStyle(btn).pointerEvents };
+    });
+    chk(bandeja.clics !== 'none',
+        'la bandeja vacía se puede tocar, aunque salga gris', bandeja);
+
+    const propios = erroresDeLaApp(errs);
+    if (propios.length) chk(false, 'errores de la app', propios.slice(0, 2));
+    await p.close();
+  }
+
   await b.close(); await SITIO.cerrar();
   console.log(f ? `\n❌ ${f} fallo(s)` : '\n✅ los detalles de Jose');
   process.exit(f ? 1 : 0);

@@ -632,7 +632,8 @@
     .citem.disabled { opacity:0.25; pointer-events:none; filter:grayscale(1); }
 
     /* Inbox botón: oculto/gris cuando no hay mensajes */
-    .inbox-btn.empty { opacity:0.3; pointer-events:none; }
+    /* Gris, pero se puede tocar: ver `actualizarBadge`. */
+    .inbox-btn.empty { opacity:0.45; }
 
     /* Mini selector de color */
     .color-picker {
@@ -2301,6 +2302,8 @@ const I18N = {
     no_friends_yet: 'Todavía no tienes a nadie aquí',
     login_to_see: 'Inicia sesión para ver tus amigos',
     inv_entrar: 'Entrar',
+    elige_a_quien: 'Elige a quién se lo mandas',
+    envio_fallo: 'No se pudo enviar a {q}. Revisa tu conexión e inténtalo otra vez',
     inv_que_es: 'Cada mensaje es un dibujo. Quien lo recibe te ve dibujarlo.',
     baja_por_que: '¿Por qué te vas?',
     baja_sub: 'Opcional, y ayuda de verdad. Nadie más lo lee.',
@@ -2533,6 +2536,8 @@ const I18N = {
     no_friends_yet: 'Nobody here yet',
     login_to_see: 'Log in to see your friends',
     inv_entrar: 'Sign in',
+    elige_a_quien: 'Pick who you are sending it to',
+    envio_fallo: 'Could not send to {q}. Check your connection and try again',
     inv_que_es: 'Every message is a drawing. Whoever gets it watches you draw it.',
     baja_por_que: 'Why are you leaving?',
     baja_sub: 'Optional, and it genuinely helps. Nobody else reads it.',
@@ -5926,6 +5931,18 @@ function pintarCarrusel() {
 
   carouselEl.innerHTML = '';
 
+  /* Quien ya no está en la lista no puede seguir seleccionado. Si alguien
+     deja de ser tu amigo mientras lo tenías elegido, su id se quedaba en
+     `seleccionados` —invisible— y el botón de enviar seguía encendido
+     apuntando a nadie. Es una de las formas en que se llegaba al envío
+     falso que vio Jose. */
+  if (!replyingTo) {
+    const existen = new Set([...amigos, ...solicitudes].map(x => x.id));
+    [...seleccionados].forEach(id => { if (!existen.has(id)) seleccionados.delete(id); });
+    enviarBtn.disabled = seleccionados.size === 0;
+    if (selCount) selCount.textContent = seleccionados.size > 0 ? `(${seleccionados.size})` : '';
+  }
+
   const hayAlgo = amigos.length || solicitudes.length || enviadas.length;
   /* «Añade amigos» solo cuando se SABE que no hay ninguno. Antes se pintaba
      nada más arrancar, antes de que llegara la primera respuesta, así que
@@ -6073,33 +6090,65 @@ enviarBtn.addEventListener('click', async () => {
   if (modoInvitado || !hayCuenta()) { pedirCuenta('inv_por_enviar'); return; }
   if (!dentroDelLimiteDeEnvio()) return;
 
-  /* Instant feedback — show toast and capture snapshot BEFORE network */
-  const snap = JSON.parse(JSON.stringify(trazos));
-  toast('✅ ' + t('sent_generic'));
-  enviarBtn.disabled = true;
+  /* PRIMERO SE DECIDE A QUIÉN. DESPUÉS SE ANUNCIA.
 
-  /* Self-replay (optional, default on) */
-  const replaySelf = ls.get('ss_replay_self') !== 'false';
-  if (replaySelf) setTimeout(() => iniciarReplay(snap), 300);
+     Jose: «la app deja enviar un dibujo a alguien que no está
+     seleccionado, o en realidad hace un fake envío, y lo hace parecer
+     real. ¿Por qué?».
 
-  /* Modo respuesta: enviando directamente a quien nos escribió */
-  if (replyingTo) {
-    if (firebaseReady && auth.currentUser) {
-      enviarSketchFirestore(replyingTo.uid).catch(daIgual('enviarRespuesta'));
-    }
-    salirModoRespuesta();
-  } else {
-    /* Modo normal: enviar a los seleccionados del carrusel */
-    if (!seleccionados.size) { enviarBtn.disabled = false; return; }
-    if (firebaseReady && auth.currentUser) {
-      const uids = [...seleccionados];
-      Promise.all(uids.map(uid => enviarSketchFirestore(uid))).catch(daIgual('enviarVarios'));
-    }
+     Porque el orden estaba al revés. Decía «✅ Enviado» y lanzaba el
+     replay ANTES de mirar si había alguien elegido; solo después hacía
+     `if (!seleccionados.size) return`. Así que con nadie seleccionado
+     anunciaba un envío, lo reproducía como si hubiera salido, y no
+     mandaba nada. Mentir sobre lo que pasó es el peor fallo que puede
+     tener esta app —ya lo arreglamos una vez en el borrado de cuenta— y
+     aquí estaba otra vez.
+
+     Y había una segunda forma de mentir: los envíos de verdad iban con
+     `.catch(daIgual(...))`, así que si las reglas denegaban la escritura
+     —por ejemplo a alguien que ya no es tu amigo— el error se tragaba y
+     el «Enviado» se quedaba en pantalla igual.
+
+     Ahora: se decide, se comprueba, se envía, y solo lo que SALIÓ se da
+     por enviado. */
+  const destinos = replyingTo ? [replyingTo.uid] : [...seleccionados];
+  if (!destinos.length) {
+    toast('👈 ' + t('elige_a_quien'));
+    enviarBtn.disabled = true;
+    return;
   }
 
+  const snap = JSON.parse(JSON.stringify(trazos));
+  enviarBtn.disabled = true;
+
+  if (!(firebaseReady && auth.currentUser)) { toast(t('need_login')); return; }
+
+  /* `allSettled` y no `all`: si uno de tres falla, los otros dos sí
+     salieron y hay que decirlo con precisión, no dar todo por perdido. */
+  const quienEs = uid => {
+    const p2 = (amigosCache || []).find(a => a.id === uid);
+    return p2 ? etiquetaDe(p2) : (replyingTo && replyingTo.nombre ? etiquetaDe(replyingTo) : '?');
+  };
+  const res = await Promise.allSettled(destinos.map(uid => enviarSketchFirestore(uid)));
+  const fallaron = destinos.filter((uid, i) => res[i].status === 'rejected');
+  const salieron = destinos.length - fallaron.length;
+
+  res.forEach((r, i) => { if (r.status === 'rejected') logRemoteError('enviarSketch', r.reason); });
+
+  if (salieron > 0) {
+    toast('✅ ' + t('sent_generic'));
+    /* El replay solo si de verdad salió algo. */
+    if (ls.get('ss_replay_self') !== 'false') setTimeout(() => iniciarReplay(snap), 300);
+  }
+  if (fallaron.length) {
+    await ssAlert(t('envio_fallo').replace('{q}', esc(fallaron.map(quienEs).join(', '))));
+  }
+
+  if (replyingTo) salirModoRespuesta();
   seleccionados.clear();
   document.querySelectorAll('.citem.sel').forEach(el => el.classList.remove('sel'));
   selCount.textContent = '';
+  enviarBtn.disabled = true;
 });
 
 /* ══════════════════════════════════════════════════════
@@ -6434,6 +6483,11 @@ function actualizarBadge() {
      ponía `pointer-events:none` y el botón dejaba de responder: ni abría,
      ni explicaba, ni nada. Un botón que no hace nada al tocarlo es peor
      que uno que no está. */
+  /* `empty` solo la pone GRIS. Antes también la dejaba sin clics
+     (`pointer-events:none`), y entonces una bandeja vacía era un botón
+     muerto: Jose tocaba y no pasaba nada. Un botón que no responde es
+     peor que uno que no está — y la bandeja vacía ya tiene su propio
+     mensaje diciendo qué hacer, que es justo lo que hay que enseñar. */
   [inboxBtn, inboxBtnMob].forEach(btn => {
     btn.classList.toggle('empty', total === 0 && !modoInvitado);
   });
@@ -7147,6 +7201,11 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
 let _downloading = false;
 pngBtn.addEventListener('click', () => {
   if (_downloading) { toast('⏳ ' + (lang === 'es' ? 'Espera a que termine la descarga actual' : 'Wait for the current download to finish')); return; }
+  /* Jose: «la app puede descargar un dibujo sin tener nada en el canvas, o
+     habiéndolo borrado todo». El vídeo sí lo comprobaba; la imagen no, así
+     que bajaba un rectángulo vacío con la firma puesta. Lo mismo vale para
+     la galería y para el .sks: si no hay dibujo, no hay nada que guardar. */
+  if (!trazos.some(t2 => t2.tipo === 'seg')) { toast(t('draw_first')); return; }
   _downloading = true;
   const tmp = document.createElement('canvas');
   tmp.width = cv.width; tmp.height = cv.height;
@@ -7970,7 +8029,10 @@ vidBtn.addEventListener('click', async () => {
 ══════════════════════════════════════════════════════ */
 const galBtn = document.getElementById('gal-btn');
 galBtn.addEventListener('click', async () => {
-  if (!trazos.length) { toast(t('draw_first')); return; }
+  /* El mismo criterio que la imagen y el vídeo: hace falta un TRAZO, no
+     una entrada suelta. Un toque sin arrastrar deja un `inicio` sin
+     `seg` y eso no es un dibujo. */
+  if (!trazos.some(t2 => t2.tipo === 'seg')) { toast(t('draw_first')); return; }
   /* Jose: «al dar clic en share to gallery me dice no se pudo, pero no dice
      por qué ni qué debo hacer». Y tenía razón: «no se pudo» sin más es de
      las peores cosas que puede decir una app. Sin cuenta no es un fallo,
