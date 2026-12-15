@@ -2,7 +2,39 @@
 
 > Este archivo es la fuente de verdad del proyecto.
 > Se actualiza en cada sesión de trabajo con Claude.
-> Última actualización: 2026-12-01
+> Última actualización: 2026-12-15
+
+---
+
+## 🔴 REVISIÓN DE SEGURIDAD Y DE DATOS (2026-12-15)
+
+Repaso de `firestore.rules`, del camino de envío, del visor `?view=` y de
+`functions/index.js`. Lo que NO salió: no hay XSS —todo lo que se pinta pasa
+por `esc()` o por `textContent`, y `safeUrl()` filtra `javascript:`—, no hay
+`eval` ni `innerHTML` con datos sin escapar, y el tamaño del dibujo está bien
+acotado (6.000 trazos ≈ 660 KB medidos contra el tope de 879 KB de la regla).
+
+Lo que sí salió, con su arreglo:
+
+| # | Qué | Arreglo | Riesgo del arreglo |
+|---|-----|---------|--------------------|
+| **S1** | **Cualquiera con cuenta lee el documento de TODOS los usuarios.** `users: allow read: if request.auth != null`. Una cuenta nueva y una consulta = el correo, el token de avisos y la lista de bloqueados de las 17 personas | `get` solo para ti y para tus amigos; `list` cerrado; sacar `email` y `fcmToken` a un subdocumento privado | **Alto.** La búsqueda de @usuario y el caché de amigos leen `users`. Hay que rehacer la búsqueda antes de cerrar la lectura |
+| **S2** | **El servidor se fía del nombre que manda el cliente.** `fromName` lo escribe quien envía, y `sendSketchNotification` lo mete tal cual en el título del aviso push (`functions/index.js:54`). Se puede mandar un dibujo cuyo aviso diga «SketchSend: tu cuenta se va a cerrar, entra aquí» | La función lee `users/{from}.username` y nunca mira `fromName` | Ninguno. ~10 líneas en el servidor |
+| **S3** | **El @usuario único solo se comprueba en el navegador.** Las reglas dejan escribir cualquier cosa en tu propio documento, así que por la API se puede tomar `@jose`. Y `emparejarConCreador` identifica al creador POR EL NOMBRE (`functions/index.js:190`), así que suplantarlo también rompe el saludo de bienvenida | Colección `usernames/{nombre}` con el uid dentro y `create` solo si no existe. Es el patrón estándar | Medio. Hay que migrar los 17 que ya existen |
+| **S4** | **E1, pero peor de lo que estaba anotado.** Enviar no exige amistad Y `users` es legible: una cuenta nueva saca todos los uid y le manda un dibujo a cada persona de la app. Deja de ser «una condición de Jose» y pasa a ser la vía de acoso que está abierta hoy | Ya hay plan de 5 pasos abajo (§ E1). Se vuelve más urgente si S1 se arregla después | Ver § E1 |
+| **S5** | **`_errors` sin tope y sin sesión.** `window.onerror` escribe un documento por error, sin límite y sin agrupar iguales. Un error dentro de un bucle de dibujo escribe miles de documentos en minutos — eso es factura. Y la regla permite crear sin sesión, así que también desde fuera | Tope por sesión (20) y no repetir el mismo `msg`+`context` | Ninguno |
+| **S6** | **`ADMIN_UID()` sigue siendo `PON_AQUI_TU_UID`.** Si eso es lo que está publicado, `config/*` está cerrado a TODO el mundo: el dibujo de bienvenida no se puede guardar desde Ajustes y `admin.html` no puede leer denuncias | Poner el uid | Ninguno. **Primero comprobar qué hay publicado de verdad** |
+| **S7** | **`expiresAt` lo pone el reloj de quien envía** (`createdAt` sí es del servidor). Un móvil con la hora atrasada manda dibujos ya caducados: quien envía ve «enviado», quien recibe no ve nada, y no queda ni un error. Al revés, permite poner la caducidad en el año 3000 y que el dibujo no se borre nunca | Calcular `expiresAt` en una función al crear, o derivarlo de `createdAt + 24h` al leer | Bajo |
+| **S8** | **`stats/global` lo puede dejar cualquiera en el número que quiera.** La regla limita los nombres de los campos, no los valores | Mover el contador a una función, o asumir que es decorativo y dejar de enseñarlo como dato | Ninguno |
+| **S9** | **`landing_emails` y `bajas` se escriben sin sesión y sin tope de cantidad.** Nadie se lleva nada —no se pueden leer—, pero se pueden llenar, y escribir cuesta dinero | App Check, que es lo que resuelve S5 y S9 de una vez | Medio: App Check mal puesto deja fuera a usuarios de verdad |
+
+### Fallos de datos (no son seguridad, pero rompen)
+
+| # | Qué | Nota |
+|---|-----|------|
+| **F1** | **El enlace público está impreso en cada tarjeta de la bandeja** (`app/sketchsendv14.html:6884`). Un dibujo privado recibido ya trae su enlace abierto, a la vista, antes de abrirlo | Es exactamente la entrega 2 de 3. Confirma que va antes que la 3 |
+| **F2** | **No se valida NADA de lo que llega.** No existe un `sanearTrazos()`. `(d.strokes \|\| []).find(...)` revienta si `strokes` no es un array, y `origW/origH` sin comprobar dan `Infinity` o `NaN` al medir el lienzo. Resultado: pantalla en blanco, no «caducado» | Una función de saneado en la entrada del visor y de la bandeja. Arregla la causa de varias cosas a la vez |
+| **F3** | **`REDDIT.md` está desfasado y eso frena el crecimiento.** Dice «no publiques en r/InternetIsBeautiful hasta tener modo invitado» — y el modo invitado está hecho desde el **2026-12-02**. También habla de `MediaRecorder`, que ya no es lo que hace el vídeo | El mejor sitio para publicar lleva 13 días desbloqueado sin que el plan lo diga |
 
 ---
 
