@@ -591,7 +591,7 @@
     }
     /* Donde sí hace falta poder seleccionar y copiar. */
     input, textarea, [contenteditable],
-    #invite-link-text, #shortcode-value, .inbox-enlace span, #perfil-email {
+    #invite-link-text, #shortcode-value, #perfil-email {
       -webkit-user-select: text; user-select: text;
       -webkit-touch-callout: default;
     }
@@ -994,16 +994,6 @@
       -webkit-text-fill-color:transparent; background-clip:text;
       animation:mover 2.5s linear infinite;
       width:fit-content; margin-inline:auto;
-    }
-    .inbox-enlace {
-      flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:6px;
-      background:var(--surface2); border:1px solid var(--border); border-radius:9px;
-      padding:5px 8px; cursor:pointer; transition:border-color .15s;
-    }
-    .inbox-enlace:hover { border-color:var(--accent); }
-    .inbox-enlace span {
-      flex:1; min-width:0; font-size:0.66rem; color:var(--muted);
-      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     }
     .inbox-borrar {
       flex-shrink:0; width:28px; height:28px; border-radius:50%;
@@ -6397,6 +6387,60 @@ function sigueSiendoAmigo(toUid) {
    ══════════════════════════════════════════════════════ */
 const MINI_LADO = 160;
 
+/* Cuánto vive un dibujo normal. El de bienvenida dura siete días y eso lo
+   decide el servidor, que es quien lo crea. */
+const DURA_MS = 24 * 3600 * 1000;
+
+/* ══════════════════════════════════════════════════════
+   LO QUE LLEGA DE FUERA NO SE CREE SIN MIRARLO
+   ────────────────────────────────────────────────────
+   Un dibujo que llega de Firestore lo escribió otra persona, y la regla de
+   `create` solo mira el tamaño y quién lo firma: NO mira qué hay dentro.
+   Hasta ahora el visor hacía `(d.strokes || []).find(...)` directamente, así
+   que un documento con `strokes` que no fuera una lista reventaba y dejaba
+   una pantalla en blanco —ni el dibujo, ni «caducado», ni un aviso—.
+
+   Esto no es paranoia de seguridad: pintar es seguro, un color inventado lo
+   ignora el canvas. Es que un dato raro no puede dejar la app muda.
+
+   Devuelve SIEMPRE una lista. Vacía si no había nada aprovechable.
+══════════════════════════════════════════════════════ */
+function saneaTrazos(lista) {
+  if (!Array.isArray(lista)) return [];
+  /* El doble del tope que puede dibujar una persona. Por encima de eso no
+     viene de la app, y reproducirlo solo sirve para colgar el navegador. */
+  return lista.slice(0, MAX_PUNTOS * 2).filter(x => x && typeof x === 'object' && x.tipo);
+}
+
+/* La proporción del lienzo donde se dibujó, para no deformarlo al pintarlo
+   en otra pantalla. `origW/origH` también vienen de fuera: con `origH` a 0
+   salía `Infinity`, y con texto `NaN`, y el lienzo acababa con un tamaño
+   imposible. Sin dato bueno, cuadrado. */
+function aspectoDe(lista) {
+  const meta = saneaTrazos(lista).find(s => s.tipo === 'inicio' && s.origW);
+  const w = Number(meta && meta.origW), h = Number(meta && meta.origH);
+  return (w > 0 && h > 0) ? w / h : 1;
+}
+
+/* CUÁNDO CADUCA DE VERDAD.
+
+   `createdAt` lo pone el servidor; `expiresAt` lo ponía el reloj de quien
+   envía. Un móvil con la hora atrasada mandaba dibujos YA caducados: quien
+   lo envió veía «enviado», quien lo recibía no veía nada, y no quedaba ni un
+   error en ninguna parte. Y al revés, se podía poner la caducidad en el año
+   3000 y que el dibujo no se borrara nunca.
+
+   Por eso ahora viaja `duraMs` —cuánto dura, no cuándo acaba— y la cuenta se
+   hace sobre la hora del servidor, que es la misma para todos. Los dibujos
+   de antes no lo llevan y siguen usando su `expiresAt`: no se rompe nada. */
+function caducaDe(d, porDefecto) {
+  const creado = d.createdAt && d.createdAt.toMillis ? d.createdAt.toMillis() : 0;
+  const dura = Number(d.duraMs);
+  if (creado && dura > 0) return creado + dura;
+  const exp = d.expiresAt && d.expiresAt.toMillis ? d.expiresAt.toMillis() : Number(d.expiresAt);
+  return exp > 0 ? exp : porDefecto;
+}
+
 function miniaturaDeTrazos(trazosDibujo) {
   try {
     const segs = (trazosDibujo || []).filter(x => x.tipo === 'seg');
@@ -6471,7 +6515,7 @@ async function enviarSketchFirestore(toUid) {
     const destino = (Array.isArray(amigosCache) ? amigosCache : [])
       .find(a => a.id === toUid);
 
-    const caduca = new Date(Date.now() + 24*3600*1000);
+    const caduca = new Date(Date.now() + DURA_MS);
     const ref = await db.collection('sketches').add({
       from: uid,
       fromName: senderName,
@@ -6479,7 +6523,12 @@ async function enviarSketchFirestore(toUid) {
       toName: (destino && (destino.username || destino.nombre)) || null,
       strokes: trazos,
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      /* `expiresAt` sigue yendo porque es lo que mira el borrado automático
+         de Firestore, que no sabe sumar. Pero para ENSEÑAR el tiempo que
+         queda manda `duraMs` sobre `createdAt`, que es hora de servidor:
+         ver `caducaDe`. */
       expiresAt: caduca,
+      duraMs: DURA_MS,
       viewed: false,
       /* Número de semana del reto, no su texto: el texto cambia con el
          idioma de quien lo envía y así no se podría agrupar. Las reglas de
@@ -6544,9 +6593,9 @@ function cargarBandeja() {
             id: doc.id,
             sender: d.fromName,
             senderId: d.from,
-            strokes: d.strokes,
+            strokes: saneaTrazos(d.strokes),
             receivedAt: d.createdAt?.toMillis() || Date.now(),
-            expiresAt: d.expiresAt?.toMillis() || (Date.now() + 24*3600*1000),
+            expiresAt: caducaDe(d, Date.now() + DURA_MS),
             /* El único dibujo que lleva texto es el de bienvenida. No es
                que los dibujos pasen a tener mensajes —toda la app existe
                para NO escribir—: es que una presentación necesita decir
@@ -6724,7 +6773,7 @@ function vigilarEnviados() {
           trazos: x.trazos || 0,
           viewed: !!x.viewed,
           createdAt: x.createdAt?.toMillis?.() || ahora,
-          expiresAt: x.expiresAt?.toMillis?.() || (ahora + 24*3600*1000)
+          expiresAt: x.expiresAt?.toMillis?.() || (ahora + DURA_MS)
         };
       }).filter(m => m.expiresAt > ahora)
         .sort((a, b) => b.createdAt - a.createdAt);
@@ -6880,7 +6929,17 @@ function renderInbox() {
       ? (lang === 'es' ? `hace ${agoMins}m` : `${agoMins}m ago`)
       : (lang === 'es' ? `hace ${Math.floor(agoMins/60)}h` : `${Math.floor(agoMins/60)}h ago`);
 
-    const enlace = getBaseUrl() + '?view=' + msg.id;
+    /* AQUÍ YA NO SE ENSEÑA NINGÚN ENLACE.
+
+       Cada tarjeta traía escrito `sketch-send.com/?view=<id>` del dibujo que
+       te acababan de mandar, y ese enlace lo abre CUALQUIERA: las reglas
+       permiten leer un dibujo a quien tenga su id. O sea que un dibujo
+       privado llegaba con su propia puerta abierta impresa encima, antes
+       incluso de abrirlo.
+
+       El enlace sigue existiendo donde tiene sentido: sobre lo que TÚ
+       dibujas, en Guardar → «Copiar enlace», donde eres tú quien decide
+       hacerlo público. Decisión de Jose. */
     card.innerHTML = `
       <div class="inbox-mitad">
         <div class="inbox-quien" title="${esc(t('prof_open'))}">
@@ -6894,9 +6953,6 @@ function renderInbox() {
       </div>
       <div class="inbox-otra">
         <div class="inbox-reloj" data-exp="${esc(String(msg.expiresAt || 0))}">${esc(timerText)}</div>
-        <div class="inbox-enlace" title="${esc(t('link_copied'))}">
-          <span>${esc(enlace.replace(/^https?:\/\//, ''))}</span>📋
-        </div>
         <button class="inbox-report-btn" title="${esc(t('report'))}">⚑</button>
         <button class="inbox-borrar" title="${esc(t('inbox_del'))}">✕</button>
       </div>`;
@@ -6916,13 +6972,6 @@ function renderInbox() {
       abrirPerfilAmigo(
         { id: msg.senderId || msg.id, nombre: msg.sender, username: msg.senderUsername || '', photoURL: '' },
         () => toast(t('friend_removed')));
-    });
-
-    /* El enlace se copia de un toque. */
-    card.querySelector('.inbox-enlace').addEventListener('click', async e => {
-      e.stopPropagation();
-      try { await navigator.clipboard.writeText(enlace); toast(t('link_copied')); }
-      catch (_) { toast(enlace); }
     });
 
     /* El saludo de la propia app no se denuncia: la denuncia nos llegaría
@@ -7407,7 +7456,7 @@ async function copiarEnlaceDelDibujo() {
   modalEl.classList.remove('open');
   toast('⏳ ' + t('enlace_creando'));
   try {
-    const caduca = new Date(Date.now() + 24 * 3600 * 1000);
+    const caduca = new Date(Date.now() + DURA_MS);
     const ref = await db.collection('sketches').add({
       from: auth.currentUser.uid,
       fromName: usuario || auth.currentUser.displayName || 'Usuario',
@@ -7416,6 +7465,7 @@ async function copiarEnlaceDelDibujo() {
       strokes: trazos,
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
       expiresAt: caduca,
+      duraMs: DURA_MS,
       viewed: false,
       reto: semanaActual()
     });
@@ -8881,6 +8931,11 @@ async function guardarBienvenida() {
   try {
     await db.collection('config').doc('bienvenida').set({
       strokes: trazos,
+      /* La miniatura se graba AQUÍ, no en el servidor: dibujarla necesita
+         un canvas, y el servidor no tiene. La función la copia tal cual a
+         tu bandeja de salida para que puedas ver quién abrió la
+         bienvenida. */
+      miniatura: miniaturaDeTrazos(trazos),
       mensaje: (texto || '').trim().slice(0, 280),
       actualizado: firebase.firestore.FieldValue.serverTimestamp(),
       porUid: auth.currentUser.uid
@@ -9905,13 +9960,32 @@ var _capVideo = { ext: null, puede: false };
    ERROR LOGGING — captura errores de dispositivos reales
    y los guarda en Firestore para diagnóstico remoto.
 ══════════════════════════════════════════════════════ */
+/* UN TOPE, PORQUE ESTO CUESTA DINERO.
+
+   `window.onerror` llama aquí, y un error dentro de un bucle de dibujo
+   dispara el bucle entero: sin tope, un solo fallo en un `requestAnimationFrame`
+   escribe miles de documentos en Firestore en un minuto. Escribir se paga.
+
+   Dos frenos, los dos baratos:
+     · el mismo error no se repite nunca (contexto + mensaje);
+     · y como mucho 20 distintos por sesión, que es de sobra para saber qué
+       pasó: el error número 21 ya no dice nada nuevo.
+
+   Se pierde el número de veces que pasó. Es el precio correcto: para
+   arreglar algo hace falta saber QUÉ se rompió, no cuántas veces. */
+const ERRORES_TOPE = 20;
+const _erroresVistos = new Set();
+
 function logRemoteError(context, err) {
   try {
     if (!firebaseReady || !db) return;
+    const msg = err ? (err.message || String(err)) : 'unknown';
+    const huella = context + '|' + msg;
+    if (_erroresVistos.has(huella) || _erroresVistos.size >= ERRORES_TOPE) return;
+    _erroresVistos.add(huella);
     const uid = (auth && auth.currentUser && auth.currentUser.uid) || 'anonymous';
     db.collection('_errors').add({
-      uid, context,
-      msg: err ? (err.message || String(err)) : 'unknown',
+      uid, context, msg,
       stack: err && err.stack ? err.stack.slice(0, 500) : null,
       ua: navigator.userAgent.slice(0, 200),
       /* serverTimestamp se ve como fecha legible en la consola y permite
@@ -10001,8 +10075,10 @@ if ('serviceWorker' in navigator) {
       if (!doc.exists) { showExpired(); return; }
       const d = doc.data();
       const now = Date.now();
-      const expires = d.expiresAt?.toMillis ? d.expiresAt.toMillis() : (d.expiresAt || 0);
+      const expires = caducaDe(d, 0);
       if (expires < now) { showExpired(); return; }
+      const trazosDelDibujo = saneaTrazos(d.strokes);
+      if (!trazosDelDibujo.length) { showExpired(); return; }
 
       /* Cuánto le queda. Saber que se va crea urgencia y explica por qué
          el enlace dejará de funcionar. Se refresca cada minuto. */
@@ -10052,8 +10128,7 @@ if ('serviceWorker' in navigator) {
 
       /* Ajustar canvas al espacio REAL que queda entre el nombre y el CTA,
          no a un porcentaje fijo del viewport: así encaja en cualquier pantalla. */
-      const meta0 = (d.strokes || []).find(s => s.tipo === 'inicio' && s.origW);
-      const origAspect = meta0 ? (meta0.origW / meta0.origH) : 1;
+      const origAspect = aspectoDe(trazosDelDibujo);
       const mainEl   = document.getElementById('viewer-main');
       const senderEl = document.getElementById('viewer-sender');
       const mainRect = mainEl.getBoundingClientRect();
@@ -10181,7 +10256,7 @@ if ('serviceWorker' in navigator) {
         rafFirma = requestAnimationFrame(cuadro);
       }
 
-      loop(d.strokes || []);
+      loop(trazosDelDibujo);
 
       /* EL BOTÓN NO NAVEGA. Y ESA ES TODA LA CORRECCIÓN.
 
@@ -10222,7 +10297,7 @@ if ('serviceWorker' in navigator) {
           if (!screen.classList.contains('activo')) {
             screen.classList.add('activo');
             active = true;
-            loop(d.strokes || []);
+            loop(trazosDelDibujo);
           }
         } else {
           cerrarVisor(false);

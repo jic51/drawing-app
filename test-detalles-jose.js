@@ -490,8 +490,13 @@ const chk = (c, m, d) => { if (!c) f++; console.log((c ? '✅' : '❌') + ' ' + 
      recibe sí puede copiar el link público. Eso está mal y debería ser al
      revés». */
   {
+    /* WebKit no conoce los permisos de portapapeles y revienta el contexto
+       entero con «Unknown permission: clipboard-write». Como aquí lo que se
+       prueba es que el botón CREE el enlace, no que el sistema lo copie, se
+       piden solo donde existen. */
+    const esWebkit = (process.env.NAVEGADOR || 'chromium') === 'webkit';
     const c = await b.newContext({ viewport: { width: 1000, height: 880 },
-                                   permissions: ['clipboard-read', 'clipboard-write'] });
+                                   ...(esWebkit ? {} : { permissions: ['clipboard-read', 'clipboard-write'] }) });
     const p = await c.newPage();
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.goto(SITIO.pagina('app/index.html'));

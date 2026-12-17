@@ -165,16 +165,19 @@ async function garabatear(p, trazos = 25) {
   const trasRecargar = await p.evaluate(() => ({
     segmentos: trazos.filter(t => t.tipo === 'seg').length,
     lienzoVisible: getComputedStyle(document.getElementById('app')).display !== 'none',
-    /* Y el borrador ya no está guardado: se consume al recuperarlo, para
-       que un dibujo viejo no reaparezca en cada arranque. */
-    yaNoEstaGuardado: !localStorage.getItem('ss_borrador_v1'),
+    /* Y SIGUE guardado. Antes se consumía al recuperarlo, y eso tenía un
+       fallo: con dos recargas seguidas —o cerrando la pestaña antes de que
+       el autoguardado volviera a escribir— el dibujo se perdía para
+       siempre. Ahora el borrador solo se borra al limpiar el lienzo o al
+       enviarlo, que es cuando de verdad dejó de hacer falta. */
+    sigueGuardado: !!localStorage.getItem('ss_borrador_v1'),
   }));
   chk(trasRecargar.segmentos >= antes,
       'tras RECARGAR la página el dibujo sigue ahí, entero',
       { antes, despues: trasRecargar.segmentos });
   chk(trasRecargar.lienzoVisible, 'y se vuelve al lienzo, no al login', trasRecargar);
-  chk(trasRecargar.yaNoEstaGuardado,
-      'el borrador se consume al recuperarlo, no se repite cada vez', trasRecargar);
+  chk(trasRecargar.sigueGuardado,
+      'y el borrador SIGUE guardado: aguanta dos recargas seguidas', trasRecargar);
 
   /* ── 5. La salida funciona y no pierde el dibujo ───────────────────── */
   await p.evaluate(() => document.getElementById('enviar-btn').click());
@@ -204,7 +207,11 @@ async function garabatear(p, trazos = 25) {
     const sub = document.getElementById('prompt-sub');
     const deInvitado = sub.textContent;
 
-    /* Y con cuenta vuelve a ser la de siempre. */
+    /* Y con cuenta esta línea se queda VACÍA. «Empieza a dibujar» ya no
+       vive aquí: Jose lo mandó al centro del lienzo y que se vaya solo a
+       los dos segundos, así que ahora es `#prompt-arranca`. Esta línea de
+       debajo de la pregunta existe solo para explicarle la app a quien
+       entra sin cuenta. */
     modoInvitado = false;
     mostrarReto();
     await new Promise(r => setTimeout(r, 150));
@@ -212,12 +219,15 @@ async function garabatear(p, trazos = 25) {
     modoInvitado = true;
 
     return { deInvitado, conCuenta, esperado: t('inv_que_es'), normal: t('prompt_sub'),
+             arranca: document.getElementById('prompt-arranca').textContent,
              visible: getComputedStyle(document.getElementById('drawing-prompts')).opacity !== '0' };
   });
   chk(explica.deInvitado === explica.esperado,
       'sin cuenta, debajo de la pregunta se explica qué es la app', explica);
-  chk(explica.conCuenta === explica.normal,
-      'y con cuenta vuelve a ser «empieza a dibujar»', explica);
+  chk(explica.conCuenta === '',
+      'y con cuenta esa línea desaparece, no se queda un texto viejo', explica);
+  chk(explica.arranca === explica.normal,
+      '«empieza a dibujar» vive en el centro del lienzo, no debajo de la pregunta', explica);
   chk(explica.visible, 'la línea se ve, dentro del lienzo y sin tapar nada');
 
   /* La marca de «ya vio la bienvenida» va por CUENTA, no por navegador.

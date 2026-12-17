@@ -33,17 +33,38 @@ async function contarPendientes(db, uid) {
   }
 }
 
+/* EL NOMBRE QUE SE LE ENSEÑA A OTRA PERSONA SALE DE `users`, NUNCA DEL DIBUJO.
+
+   `fromName` viaja dentro del documento del dibujo, y ese documento lo
+   escribe quien envía: puede poner lo que quiera. Hasta ahora ese texto
+   entraba tal cual en el título del aviso del teléfono, así que se podía
+   mandar un dibujo cuyo aviso dijera «SketchSend: tu cuenta se va a cerrar,
+   entra aquí». Con la marca de la app y en la pantalla de bloqueo.
+
+   `users/{uid}` solo lo puede escribir su dueño, así que de ahí sí se puede
+   uno fiar. En UN solo sitio porque lo usan los dos avisos. */
+function nombreDeVerdad(doc) {
+  if (!doc || !doc.exists) return 'Alguien';
+  const d = doc.data() || {};
+  return d.username || d.displayName || 'Alguien';
+}
+
 exports.sendSketchNotification = onDocumentCreated('sketches/{sketchId}', async (event) => {
   const sketch = event.data.data();
-  const { to, fromName } = sketch;
+  const { to, from } = sketch;
   if (!to) return;
 
   const db = getFirestore();
-  const userDoc = await db.collection('users').doc(to).get();
+  const [userDoc, autorDoc] = await Promise.all([
+    db.collection('users').doc(to).get(),
+    from ? db.collection('users').doc(from).get() : Promise.resolve(null),
+  ]);
   if (!userDoc.exists) return;
 
   const { fcmToken } = userDoc.data();
   if (!fcmToken) return;
+
+  const fromName = nombreDeVerdad(autorDoc);
 
   const message = {
     token: fcmToken,
@@ -125,8 +146,7 @@ exports.notifySketchViewed = onDocumentUpdated('sketches/{sketchId}', async (eve
   const { fcmToken } = autorDoc.data();
   if (!fcmToken) return;
 
-  const quien = (quienDoc && quienDoc.exists &&
-                (quienDoc.data().username || quienDoc.data().displayName)) || 'Alguien';
+  const quien = nombreDeVerdad(quienDoc);
 
   try {
     await getMessaging().send({
@@ -251,7 +271,8 @@ async function mandarBienvenida(db, creador, nuevo, datosCreador) {
     if (!Array.isArray(d.strokes) || !d.strokes.length) return;
 
     const ahora = Date.now();
-    await db.collection('sketches').add({
+    const caduca = new Date(ahora + BIENVENIDA_DIAS * 24 * 3600 * 1000);
+    const ref = await db.collection('sketches').add({
       from: creador,
       fromName: (datosCreador && datosCreador.username) || USUARIO_CREADOR,
       to: nuevo,
@@ -263,9 +284,38 @@ async function mandarBienvenida(db, creador, nuevo, datosCreador) {
       mensaje: String(d.mensaje || '').slice(0, 280) || null,
       esBienvenida: true,
       createdAt: FieldValue.serverTimestamp(),
-      expiresAt: new Date(ahora + BIENVENIDA_DIAS * 24 * 3600 * 1000),
+      expiresAt: caduca,
+      duraMs: BIENVENIDA_DIAS * 24 * 3600 * 1000,
       viewed: false,
       reto: null
+    });
+
+    /* Y la copia en TU bandeja de salida.
+
+       Jose: «debemos tener una forma de ver si alguien vio el dibujo de
+       bienvenida». No la había, y el motivo es este: la bienvenida la crea
+       el servidor, y el servidor no pasaba por `enviados` —esa copia la
+       escribía siempre el navegador al enviar—. Así que el único dibujo
+       que recibe TODA cuenta nueva era justo el único que no se podía
+       seguir.
+
+       El id es el mismo que el del dibujo, así que `marcarEnviadoVisto` ya
+       lo encuentra sin tocar nada: en cuanto la persona lo abre, se marca
+       solo, igual que cualquier otro.
+
+       La miniatura la graba Jose desde la app al guardar la bienvenida. Si
+       guardó antes de que esto existiera, no la hay y la fila sale sin
+       imagen: se ve el estado, que es lo que se pedía. */
+    await db.collection('enviados').doc(ref.id).set({
+      de: creador,
+      para: nuevo,
+      paraNombre: null,
+      miniatura: d.miniatura || null,
+      trazos: d.strokes.filter(x => x && x.tipo === 'seg').length,
+      esBienvenida: true,
+      createdAt: FieldValue.serverTimestamp(),
+      expiresAt: caduca,
+      viewed: false
     });
   } catch (e) {
     /* Que falle la bienvenida no puede impedir que se cree la amistad. */

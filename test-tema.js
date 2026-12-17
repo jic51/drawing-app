@@ -52,10 +52,20 @@ function brillo(css) {
     await p.goto(SITIO.pagina('app/index.html'));
     await p.waitForTimeout(2200);
 
-    const r = await p.evaluate((tema) => {
+    await p.evaluate((tema) => {
       document.documentElement.setAttribute('data-theme', tema);
       document.querySelectorAll('#splash-screen,#auth-screen').forEach(e => { e.style.display='none'; });
       const app = document.getElementById('app'); if (app) app.style.display = 'flex';
+    }, c.app);
+
+    /* `.fbtn` lleva `transition: all 0.2s`, y durante una transición
+       `getComputedStyle` devuelve el color DE ESE INSTANTE, no el de
+       destino. Leyendo sin esperar salía siempre el color viejo y la prueba
+       acusaba a la app de un fallo que no tenía. Comprobado: con 400 ms sale
+       el color correcto; sin espera, el anterior. */
+    await p.waitForTimeout(400);
+
+    const r = await p.evaluate(() => {
       const btn = document.getElementById('undo-btn');
       const cs = getComputedStyle(btn);
       const raiz = getComputedStyle(document.documentElement);

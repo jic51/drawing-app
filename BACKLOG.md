@@ -6,6 +6,41 @@
 
 ---
 
+## ✅ HECHO EL 2026-12-17 — lo que se podía arreglar sin tocar las reglas
+
+De la revisión de abajo, todo lo que no necesitaba publicar reglas nuevas ni
+una decisión tuya. `test-seguridad.js` lo vigila: si algo de esto se
+deshace, la prueba lo dice.
+
+| # | Qué se hizo |
+|---|---|
+| **S2** | El nombre del aviso push sale de `users/{from}`, no del documento del dibujo. Una sola función, `nombreDeVerdad()`, que usan los dos avisos |
+| **S5** | Tope en `_errors`: el mismo error no se repite nunca y como mucho 20 distintos por sesión |
+| **S7** | Los dibujos nuevos llevan `duraMs` y la caducidad se calcula sobre `createdAt`, que es hora de servidor. Los viejos siguen con su `expiresAt`: no se rompe nada |
+| **F1** | Fuera el enlace público de las tarjetas de la bandeja (**entrega 2 de 3**, la mitad que no necesita reglas) |
+| **F2** | `saneaTrazos()` y `aspectoDe()`: lo que llega de fuera se mira antes de pintarlo. Ya no hay pantalla en blanco |
+| **—** | **El dibujo de bienvenida deja copia en tu bandeja de salida.** Lo pidió Jose: era el único dibujo que no se podía seguir, porque lo crea el servidor y el servidor no pasaba por `enviados` |
+
+**Tres pruebas que estaban rojas y no era culpa de la app:**
+
+| Prueba | Qué pasaba |
+|---|---|
+| `test-tema.js` | Leía el color del botón a mitad de la transición de 0,2 s, así que veía siempre el color anterior y acusaba a la app del fallo del iPad que ya estaba arreglado |
+| `test-logo-consistency.js` | Buscaba el logo como `SketchSend ✏️`, y el lápiz dejó de ser el emoji cuando pasó a ser el SVG de `marca.js` |
+| `test-sin-cuenta.js` | Exigía que el borrador se consumiera al recuperarlo y que «empieza a dibujar» viviera debajo de la pregunta. Las dos cosas se cambiaron a propósito después |
+
+### Falta de aquí, y necesita algo tuyo
+
+- **S6**: `ADMIN_UID()`. La fila en Enviados **sí se va a crear** —la función
+  va con permisos de administrador y lee `config/bienvenida` igual—, pero
+  saldrá **sin miniatura** hasta que puedas volver a guardar la bienvenida
+  desde Ajustes, y eso sí necesita tu uid en las reglas. El estado
+  («visto» / «sin ver») se ve desde el primer día.
+- **Desplegar**: `firebase deploy --only functions` (S2 y la bienvenida) y
+  `--only firestore:rules` (lo de `bajas`, que sigue pendiente de antes).
+
+---
+
 ## 🔴 REVISIÓN DE SEGURIDAD Y DE DATOS (2026-12-15)
 
 Repaso de `firestore.rules`, del camino de envío, del visor `?view=` y de

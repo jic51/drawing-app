@@ -167,12 +167,17 @@ for (const [label, src] of [['app', app], ['landing', landing]]) {
   }
 }
 
-/* ── 7. Toda instancia del logo en la landing usa .ss-logo ── */
-const logoInstances = [...landing.matchAll(/<[^>]*>\s*SketchSend\s*✏️/g)];
+/* ── 7. Toda instancia del logo en la landing usa .ss-logo ──
+   El lápiz dejó de ser el emoji ✏️ y pasó a ser el SVG compartido de
+   `marca.js` (`<i class="ss-lapiz">`), para que tome el mismo arcoíris que
+   el nombre. Esta prueba seguía buscando el emoji y por eso no encontraba
+   ni un logo: acusaba a la landing de haberlo perdido cuando lo que había
+   pasado es que lo habíamos mejorado. */
+const logoInstances = [...landing.matchAll(/<[^>]*>\s*SketchSend\s*<i[^>]*class="[^"]*\bss-lapiz\b/g)];
 check(
   'La landing muestra el logo al menos una vez',
   logoInstances.length > 0,
-  'No se encontró ninguna instancia de "SketchSend ✏️"'
+  'No se encontró ningún "SketchSend" seguido del lápiz <i class="ss-lapiz">'
 );
 logoInstances.forEach((m, i) => {
   check(
