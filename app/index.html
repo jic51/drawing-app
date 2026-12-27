@@ -1028,9 +1028,13 @@
     /* ══════════════════════════════════════════════════════
        OVERLAY DE REPLAY — completamente limpio
        ──────────────────────────────────────────────────
-       Solo el canvas del dibujo reproduciéndose.
-       Sin textos, sin timer, sin botones.
-       Un toque en cualquier parte cierra (o responde).
+       El dibujo reproduciéndose, y nada más que estorbe.
+
+       Tocar el DIBUJO sigue siendo responder. Lo que cambia es que ahora
+       hay dos botones que NO cuentan como "tocar la pantalla": antes
+       cualquier toque cerraba el replay Y borraba el dibujo, así que no
+       había forma de mirar algo recibido y quedártelo, ni sitio donde
+       poner un botón.
     ══════════════════════════════════════════════════════ */
     #replay-overlay {
       position:fixed; inset:0; background:var(--bg); z-index:300;
@@ -1042,6 +1046,28 @@
       border-radius:8px; touch-action:none;
       box-shadow:0 0 0 1px var(--border),0 20px 60px rgba(0,0,0,0.5);
       pointer-events:none;
+    }
+    /* Arriba a la derecha, lejos del pulgar que va a tocar el dibujo para
+       responder: un botón ahí abajo se pulsaría sin querer. */
+    #replay-botones {
+      position:absolute; top:calc(14px + env(safe-area-inset-top)); right:14px;
+      display:flex; gap:8px; z-index:2;
+    }
+    .replay-btn {
+      width:40px; height:40px; border-radius:50%; font-size:1rem;
+      border:1px solid var(--flot-borde); background:var(--flot-bg);
+      backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+      color:var(--flot-texto); cursor:pointer; transition:transform .15s, opacity .15s;
+      display:flex; align-items:center; justify-content:center;
+    }
+    .replay-btn:hover { transform:scale(1.08); }
+    .replay-btn:disabled { opacity:.35; cursor:not-allowed; transform:none; }
+    /* Con botones a la vista, «toca para responder» deja de ser evidente:
+       quien ve una ✕ da por hecho que lo demás no hace nada. Una línea. */
+    #replay-pista {
+      position:absolute; bottom:calc(20px + env(safe-area-inset-bottom)); left:50%;
+      transform:translateX(-50%); font-size:0.74rem; color:var(--muted);
+      pointer-events:none; text-align:center; max-width:80%;
     }
 
     /* ══════════════════════════════════════════════════════
@@ -1888,6 +1914,11 @@
 <!-- OVERLAY DE REPLAY — limpio, solo el canvas -->
 <div id="replay-overlay">
   <canvas id="replay-canvas"></canvas>
+  <div id="replay-botones" hidden>
+    <button class="replay-btn" id="replay-compartir">🔗</button>
+    <button class="replay-btn" id="replay-cerrar">✕</button>
+  </div>
+  <div id="replay-pista" hidden></div>
 </div>
 
 <!-- SETTINGS PANEL -->
@@ -2344,6 +2375,9 @@ const I18N = {
     inv_entrar: 'Entrar',
     inv_por_enlace: 'Crea una cuenta para tener tu enlace',
     save_enlace: '🔗 Copiar enlace',
+    replay_pista: 'Toca el dibujo para responder',
+    replay_compartir: 'Compartir este dibujo',
+    replay_cerrar: 'Cerrar sin responder',
     enlace_creando: 'Creando el enlace…',
     enlace_titulo: 'Mira este dibujo',
     enlace_listo: 'Enlace copiado — cualquiera puede abrirlo',
@@ -2584,6 +2618,9 @@ const I18N = {
     inv_entrar: 'Sign in',
     inv_por_enlace: 'Create an account to get your link',
     save_enlace: '🔗 Copy link',
+    replay_pista: 'Tap the drawing to reply',
+    replay_compartir: 'Share this drawing',
+    replay_cerrar: 'Close without replying',
     enlace_creando: 'Making the link…',
     enlace_titulo: 'Look at this drawing',
     enlace_listo: 'Link copied — anyone can open it',
@@ -7033,6 +7070,52 @@ inboxBtnMob.addEventListener('click', abrirInbox);
 inboxClose.addEventListener('click', cerrarInbox);
 
 /* Replay desde bandeja — al tocar canvas se responde a esa persona */
+/* COMPARTIR UN DIBUJO QUE TE MANDARON.
+
+   No comparte el documento que tienes en la bandeja: hace una COPIA pública
+   y comparte esa. Dos motivos, y los dos obligan:
+
+     · El de la bandeja se BORRA en cuanto tocas para responder, que es el
+       camino normal. Compartir su id sería repartir un enlace que se muere
+       a los dos segundos.
+     · Y ese id es el de tu dibujo privado. Repartirlo es abrir la puerta de
+       tu bandeja; la copia no lleva a ninguna parte más que a sí misma.
+
+   El crédito es de quien lo dibujó: la copia guarda SU nombre, no el tuyo.
+
+   Cuando existan los dibujos privados (entrega 3), este botón se apaga para
+   ellos. Ese es el único sitio que habrá que tocar: `puedeCompartirse`. */
+function puedeCompartirse(msg) {
+  return !msg.privado;
+}
+
+/* Un dibujo recibido no cambia, así que su copia se hace UNA vez: pulsar
+   dos veces comparte la misma, no crea otra. */
+const _enlacesDeRecibidos = new Map();   /* id del recibido → id de la copia */
+
+async function compartirDibujoRecibido(msg, btn) {
+  /* La misma puerta que el botón de tu propio enlace: hace falta cuenta
+     porque hay que escribir en Firestore. */
+  if (modoInvitado || !hayCuenta()) { pedirCuenta('inv_por_enlace'); return; }
+  const ya = _enlacesDeRecibidos.get(msg.id);
+  if (ya) { await compartirEnlace(t('enlace_titulo'), getBaseUrl() + '?view=' + ya); return; }
+
+  btn.disabled = true;
+  toast('⏳ ' + t('enlace_creando'));
+  try {
+    const id = await crearEnlacePublico(saneaTrazos(msg.strokes), msg.sender || 'Alguien');
+    _enlacesDeRecibidos.set(msg.id, id);
+    await compartirEnlace(t('enlace_titulo'), getBaseUrl() + '?view=' + id);
+    toast('🔗 ' + t('enlace_listo'));
+    if (window.posthog) posthog.capture('enlace_recibido_compartido');
+  } catch (e) {
+    logRemoteError('compartirRecibido', e);
+    fallo('compartirRecibido', e, t('enlace_fallo'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function iniciarReplayInbox(msg) {
   const overlay = document.getElementById('replay-overlay');
   const rc      = document.getElementById('replay-canvas');
@@ -7046,7 +7129,23 @@ function iniciarReplayInbox(msg) {
 
   if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then(l => { window._wakeLock = l; }).catch(() => {});
 
-  function onTouch() {
+  /* Los botones solo existen sobre un dibujo RECIBIDO. Al reproducir el
+     tuyo recién enviado no pintan nada: no hay a quién responder y el
+     enlace ya lo tienes en Guardar. */
+  const botones = document.getElementById('replay-botones');
+  const pista   = document.getElementById('replay-pista');
+  const btnComp = document.getElementById('replay-compartir');
+  const btnCerr = document.getElementById('replay-cerrar');
+
+  btnComp.hidden   = !puedeCompartirse(msg);
+  btnComp.disabled = false;
+  btnComp.title    = t('replay_compartir');
+  btnCerr.title    = t('replay_cerrar');
+  pista.textContent = t('replay_pista');
+  botones.hidden = false;
+  pista.hidden   = false;
+
+  function responder() {
     cerrarReplay();
     pilaRedo=[]; trazos=[]; currentStrokeId=0; avisoLimiteMostrado=false;
     const w=cv.width/DPR, h=cv.height/DPR;
@@ -7061,7 +7160,19 @@ function iniciarReplayInbox(msg) {
     }
   }
 
-  overlay.addEventListener('pointerdown', onTouch, { once:true });
+  /* R-a — EL TOQUE EN UN BOTÓN NO ES UN TOQUE EN LA PANTALLA.
+     Sin esto, pulsar compartir cerraría el replay y borraría el dibujo
+     antes de que diera tiempo a compartirlo. Y el `once` de antes tampoco
+     valía: lo habría gastado el primer botón que pulsaras. */
+  _onToqueReplay = e => {
+    if (e.target.closest('#replay-botones')) return;
+    responder();
+  };
+  overlay.addEventListener('pointerdown', _onToqueReplay);
+
+  btnComp.onclick = () => compartirDibujoRecibido(msg, btnComp);
+  btnCerr.onclick = () => cerrarReplay();
+
   reproducirLoop(msg.strokes, rc, rctx, cssW, cssH);
 }
 
@@ -7436,6 +7547,34 @@ function firmaDelDibujo() {
   return segs.length + ':' + (ult ? Math.round(ult.a.x) + ',' + Math.round(ult.a.y) : '');
 }
 
+/* CREAR LA COPIA PÚBLICA. UN SOLO SITIO.
+
+   Lo usan dos botones: el de «Copiar enlace» sobre tu propio dibujo, y el
+   de compartir que hay dentro del replay de un dibujo recibido. Es el mismo
+   documento con los mismos campos, así que vive aquí y no en dos sitios que
+   acabarían diciendo cosas distintas.
+
+   `nombreAutor` va aparte del `from` a propósito: `from` tiene que ser quien
+   escribe —lo exigen las reglas— pero el nombre que se enseña en el visor es
+   el de quien DIBUJÓ. Al compartir el dibujo de otro, el crédito es suyo.
+
+   Devuelve el id del documento. */
+async function crearEnlacePublico(trazosDibujo, nombreAutor) {
+  const ref = await db.collection('sketches').add({
+    from: auth.currentUser.uid,
+    fromName: nombreAutor,
+    to: DESTINO_PUBLICO,
+    toName: null,
+    strokes: trazosDibujo,
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    expiresAt: new Date(Date.now() + DURA_MS),
+    duraMs: DURA_MS,
+    viewed: false,
+    reto: semanaActual()
+  });
+  return ref.id;
+}
+
 async function copiarEnlaceDelDibujo() {
   if (!trazos.some(x => x.tipo === 'seg')) { toast(t('draw_first')); return; }
   /* Hace falta cuenta porque hay que escribir en Firestore, y porque el
@@ -7456,22 +7595,10 @@ async function copiarEnlaceDelDibujo() {
   modalEl.classList.remove('open');
   toast('⏳ ' + t('enlace_creando'));
   try {
-    const caduca = new Date(Date.now() + DURA_MS);
-    const ref = await db.collection('sketches').add({
-      from: auth.currentUser.uid,
-      fromName: usuario || auth.currentUser.displayName || 'Usuario',
-      to: DESTINO_PUBLICO,
-      toName: null,
-      strokes: trazos,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-      expiresAt: caduca,
-      duraMs: DURA_MS,
-      viewed: false,
-      reto: semanaActual()
-    });
-    _enlacePublico = { id: ref.id, firma };
-    const url = getBaseUrl() + '?view=' + ref.id;
-    await compartirEnlace(t('enlace_titulo'), url);
+    const id = await crearEnlacePublico(
+      trazos, usuario || auth.currentUser.displayName || 'Usuario');
+    _enlacePublico = { id, firma };
+    await compartirEnlace(t('enlace_titulo'), getBaseUrl() + '?view=' + id);
     toast('🔗 ' + t('enlace_listo'));
     if (window.posthog) posthog.capture('enlace_propio_creado');
   } catch (e) {
@@ -8529,6 +8656,11 @@ function medirLienzoReplay(rc, rctx) {
 /* Los trazos que se están reproduciendo, para poder repintarlos al cambiar
    el tamaño sin que quien llamó tenga que acordarse de nada. */
 let _trazosEnReplay = null;
+
+/* `var` y no `let` a propósito: `iniciarReplayInbox` está ANTES que esta
+   línea en el archivo, y con `let` leerlo desde allí sería la zona muerta
+   temporal, que revienta. Ya nos pasó con `_capVideo`. */
+var _onToqueReplay = null;
 let _remedirReplay = null;
 
 window.addEventListener('resize', () => {
@@ -8620,7 +8752,15 @@ function cerrarReplay() {
   _trazosEnReplay = null;
   replayTimers.forEach(t => clearTimeout(t));
   replayTimers = [];
-  document.getElementById('replay-overlay').classList.remove('activo');
+  const overlay = document.getElementById('replay-overlay');
+  overlay.classList.remove('activo');
+  /* El escuchador se quita AQUÍ y no con `once`, porque con `once` lo
+     gastaba el primer botón que pulsaras y después tocar el dibujo ya no
+     respondía. Dejarlo puesto sería peor: al siguiente replay habría dos, y
+     el dibujo se borraría al primer toque sin pasar por el nuevo. */
+  if (_onToqueReplay) { overlay.removeEventListener('pointerdown', _onToqueReplay); _onToqueReplay = null; }
+  document.getElementById('replay-botones').hidden = true;
+  document.getElementById('replay-pista').hidden = true;
   if (window._wakeLock) { window._wakeLock.release().catch(() => {}); window._wakeLock = null; }
 }
 

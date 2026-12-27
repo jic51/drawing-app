@@ -2,7 +2,34 @@
 
 > Este archivo es la fuente de verdad del proyecto.
 > Se actualiza en cada sesión de trabajo con Claude.
-> Última actualización: 2026-12-15
+> Última actualización: 2026-12-27
+
+---
+
+## ✅ HECHO EL 2026-12-27 — los botones dentro del replay (R-a)
+
+Jose: «no hay botón de compartir un mensaje que me llegó, ¿quedamos en que
+no lo haríamos?». No: era **la otra mitad de la entrega 2**. Al quitar el
+enlace de las tarjetas (F1) y no poner nada dentro, un dibujo recibido se
+quedó diez días sin ninguna forma de compartirse. Error mío por partir la
+entrega.
+
+Y había un motivo por el que las dos piezas iban juntas: el replay no tenía
+ni un botón, y **cualquier toque lo cerraba Y borraba el dibujo**. Un botón
+de compartir ahí dentro se habría borrado el dibujo antes de compartirlo.
+
+| Qué | Cómo quedó |
+|---|---|
+| **R-a** | Un toque en un botón ya no cuenta como «tocar la pantalla». El escuchador se quita en `cerrarReplay`, no con `once`: con `once` lo gastaba el primer botón y después tocar el dibujo ya no respondía |
+| **🔗 Compartir** | Hace una **copia pública** y comparte esa. No reparte el id de tu bandeja —que se borra al responder, así que el enlace moriría en dos segundos, y además es la puerta de tu dibujo privado— |
+| **El crédito** | La copia lleva el nombre de **quien dibujó**, no el tuyo. `from` eres tú porque lo exigen las reglas; `fromName` es suyo |
+| **✕ Cerrar** | Mirar un dibujo y quedártelo. Antes no se podía: un toque y desaparecía |
+| **La pista** | «Toca el dibujo para responder». Con una ✕ a la vista, nadie adivina que el resto de la pantalla hace algo |
+| **`crearEnlacePublico()`** | Un solo sitio, que usan el botón de Guardar y el del replay |
+
+`test-replay-botones.js` lo vigila. El interruptor para la entrega 3 ya
+está puesto: `puedeCompartirse(msg)`, un solo sitio que tocar cuando
+existan los dibujos privados.
 
 ---
 

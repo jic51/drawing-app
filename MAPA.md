@@ -3,10 +3,10 @@
 > **Generado**, no escrito a mano: `node scripts/hacer-mapa.js`.
 > Si no cuadra con el código, es que hay que regenerarlo.
 >
-> Última generación: 2026-12-17
+> Última generación: 2026-12-27
 
 La app es **un solo archivo a propósito** (`app/sketchsendv14.html`,
-10.359 líneas). Este índice es para no tener que
+10.499 líneas). Este índice es para no tener que
 recorrerlo entero cada vez.
 
 ⚠️ **`app/index.html` es una copia de `app/sketchsendv14.html`.** Se edita
@@ -22,21 +22,21 @@ garantizan. Antes de escribir algo parecido a una de estas, úsala.
 
 | Función | Qué garantiza | Línea |
 |---|---|---|
-| `etiquetaDe` | Cómo se llama una persona (@usuario) | 5982 |
-| `identidad` | De dónde sale ese nombre | 5963 |
-| `pintarMiIdentidad` | Tu nombre y avatar en la cabecera | 3864 |
-| `fondoDelDibujo` | El fondo de un dibujo (se congela al 1er trazo) | 3147 |
-| `dibujarFirma` | La firma: la misma en .png y en vídeo | 7253 |
-| `encuadrar` | Encajar un dibujo sin recortarlo | 3089 |
-| `comprimirGaps` | Acortar las pausas del replay | 8483 |
-| `redibujar` | Limpiar + fondo + trazos | 4749 |
-| `medirLienzoReplay` | El tamaño del lienzo del replay | 8516 |
-| `formatoCuenta` | La cuenta atrás (días, horas, min, seg) | 6703 |
-| `fallo` | Cómo se avisa de un error | 7175 |
-| `daIgual` | Errores que de verdad dan igual | 6005 |
-| `guardarBorrador` | El dibujo que sobrevive a recargar | 3752 |
-| `muxarMP4` | El MP4 escrito a mano | 7787 |
-| `prepararVideo` | Cuántos cuadros y a qué velocidad | 7886 |
+| `etiquetaDe` | Cómo se llama una persona (@usuario) | 6019 |
+| `identidad` | De dónde sale ese nombre | 6000 |
+| `pintarMiIdentidad` | Tu nombre y avatar en la cabecera | 3901 |
+| `fondoDelDibujo` | El fondo de un dibujo (se congela al 1er trazo) | 3184 |
+| `dibujarFirma` | La firma: la misma en .png y en vídeo | 7364 |
+| `encuadrar` | Encajar un dibujo sin recortarlo | 3126 |
+| `comprimirGaps` | Acortar las pausas del replay | 8610 |
+| `redibujar` | Limpiar + fondo + trazos | 4786 |
+| `medirLienzoReplay` | El tamaño del lienzo del replay | 8643 |
+| `formatoCuenta` | La cuenta atrás (días, horas, min, seg) | 6740 |
+| `fallo` | Cómo se avisa de un error | 7286 |
+| `daIgual` | Errores que de verdad dan igual | 6042 |
+| `guardarBorrador` | El dibujo que sobrevive a recargar | 3789 |
+| `muxarMP4` | El MP4 escrito a mano | 7914 |
+| `prepararVideo` | Cuántos cuadros y a qué velocidad | 8013 |
 
 ---
 
@@ -62,139 +62,140 @@ garantizan. Antes de escribir algo parecido a una de estas, úsala.
 | 768–827 | LA BARRA DE DESCARGA |
 | 828–841 | BADGE DE NOTIFICACIÓN EN BANDEJA |
 | 842–1028 | BANDEJA DE ENTRADA — "Pila de dibujos" |
-| 1029–1047 | OVERLAY DE REPLAY — completamente limpio |
-| 1048–1068 | TOOLBAR INFERIOR MÓVIL |
-| 1069–1127 | RESPONSIVE MOBILE (< 768px) |
-| 1128–1236 | RAINBOW HOVER — borde cónico con padding-box/border-box |
-| 1237–2180 | PANEL DE SETTINGS |
-| 2181–2194 | SKETCHSEND — VERSIÓN DEFINITIVA |
-| 2195–2223 | ALMACENAMIENTO SEGURO |
-| 2224–3166 | SISTEMA I18N — inglés / español |
-| 3167–3226 | RETO SEMANAL — el mismo para todo el mundo |
-| 3227–3432 | FIREBASE CONFIG — reemplaza con tu firebaseConfig real |
-| 3433–3498 | AUTENTICACIÓN — Email/contraseña + Google + verificación |
-| 3499–3706 | DISPONIBILIDAD DEL @USUARIO EN VIVO |
-| 3707–3978 | R2 — DIBUJAR SIN CUENTA |
-| 3979–4260 | MAGIC LINK — completar inicio de sesión si la URL lo contiene |
-| 4261–4396 | CANVAS CON HiDPI — sin pixelación al exportar |
-| 4397–4795 | DIBUJO CON PRESIÓN + VELOCIDAD + TIMESTAMPS + STROKEID |
-| 4796–4983 | SUGERENCIAS SOBRE EL LIENZO |
-| 4984–5012 | DENUNCIAR CONTENIDO |
-| 5013–5053 | COMPARTIR UN ENLACE |
-| 5054–5245 | CARRUSEL DE CONTACTOS |
-| 5246–5279 | LAS AMISTADES, EN VIVO |
-| 5280–5458 | QUÉ ES «NUEVO» — y por qué cambió |
-| 5459–5526 | SOLICITUDES DE AMISTAD |
-| 5527–5683 | LA PRIMERA VEZ |
-| 5684–5834 | LA VENTANA AL ENTRAR |
-| 5835–5926 | QUIÉN ESTÁ CONECTADO |
-| 5927–5942 | LA CUENTA DEL CREADOR |
-| 5943–5984 | CÓMO SE LLAMA UNA PERSONA — un solo sitio, una sola regla |
-| 5985–6186 | CÓMO SE AVISA DE UN ERROR — también un solo sitio |
-| 6187–6277 | ENVIAR → replay automático del propio dibujo |
-| 6278–6370 | BLOQUEAR A ALGUIEN |
-| 6371–6394 | LO QUE ENVIASTE — y por qué es una miniatura y no el dibujo |
-| 6395–6565 | LO QUE LLEGA DE FUERA NO SE CREE SIN MIRARLO |
-| 6566–6753 | BANDEJA DE ENTRADA — "Pila de dibujos" |
-| 6754–7068 | LA PESTAÑA DE ENVIADOS |
-| 7069–7108 | MODO RESPUESTA |
-| 7109–7110 | GUARDAR (PNG + VIDEO + SKS) |
-| 7111–7122 | guardarBtn.addEventListener('click', () => modalEl.classList.add('open')); |
-| 7123–7396 | AVISAR DE QUE ALGO SE ESTÁ DESCARGANDO |
-| 7397–7510 | TU PROPIO ENLACE — compartir un dibujo con quien quieras |
-| 7511–7693 | VIDEO VERTICAL PARA COMPARTIR |
-| 7694–8273 | EL VIDEO SE CALCULA, NO SE GRABA |
-| 8274–8307 | FORMATO .SKS — SketchSend Stroke Format |
-| 8308–8358 | COMPARTIR EN LA GALERÍA PÚBLICA |
-| 8359–8459 | OPINIÓN DEL USUARIO → landing_testimonials |
-| 8460–8630 | MOTOR DE REPLAY EN TIEMPO REAL |
-| 8631–8651 | UTILIDADES |
-| 8652–8801 | AVISO FLOTANTE |
-| 8802–8875 | TÍTULO VOLADOR — transición animada login → header |
-| 8876–8885 | PANEL DE SETTINGS |
-| 8886–9133 | GUARDAR EL DIBUJO DE BIENVENIDA (solo @jose) |
-| 9134–9141 | PERFIL DE UN AMIGO |
-| 9142–9909 | BORRAR LA CUENTA |
-| 9910–9914 | INICIALIZACIÓN — directa, sin DOMContentLoaded |
-| 9915–9959 | applySeason(); |
-| 9960–10002 | ERROR LOGGING — captura errores de dispositivos reales |
-| 10003–10031 | SERVICE WORKER — registro con detección de actualización |
-| 10032–10359 | VIEWER PÚBLICO — ?view=SKETCHID |
+| 1029–1073 | OVERLAY DE REPLAY — completamente limpio |
+| 1074–1094 | TOOLBAR INFERIOR MÓVIL |
+| 1095–1153 | RESPONSIVE MOBILE (< 768px) |
+| 1154–1262 | RAINBOW HOVER — borde cónico con padding-box/border-box |
+| 1263–2211 | PANEL DE SETTINGS |
+| 2212–2225 | SKETCHSEND — VERSIÓN DEFINITIVA |
+| 2226–2254 | ALMACENAMIENTO SEGURO |
+| 2255–3203 | SISTEMA I18N — inglés / español |
+| 3204–3263 | RETO SEMANAL — el mismo para todo el mundo |
+| 3264–3469 | FIREBASE CONFIG — reemplaza con tu firebaseConfig real |
+| 3470–3535 | AUTENTICACIÓN — Email/contraseña + Google + verificación |
+| 3536–3743 | DISPONIBILIDAD DEL @USUARIO EN VIVO |
+| 3744–4015 | R2 — DIBUJAR SIN CUENTA |
+| 4016–4297 | MAGIC LINK — completar inicio de sesión si la URL lo contiene |
+| 4298–4433 | CANVAS CON HiDPI — sin pixelación al exportar |
+| 4434–4832 | DIBUJO CON PRESIÓN + VELOCIDAD + TIMESTAMPS + STROKEID |
+| 4833–5020 | SUGERENCIAS SOBRE EL LIENZO |
+| 5021–5049 | DENUNCIAR CONTENIDO |
+| 5050–5090 | COMPARTIR UN ENLACE |
+| 5091–5282 | CARRUSEL DE CONTACTOS |
+| 5283–5316 | LAS AMISTADES, EN VIVO |
+| 5317–5495 | QUÉ ES «NUEVO» — y por qué cambió |
+| 5496–5563 | SOLICITUDES DE AMISTAD |
+| 5564–5720 | LA PRIMERA VEZ |
+| 5721–5871 | LA VENTANA AL ENTRAR |
+| 5872–5963 | QUIÉN ESTÁ CONECTADO |
+| 5964–5979 | LA CUENTA DEL CREADOR |
+| 5980–6021 | CÓMO SE LLAMA UNA PERSONA — un solo sitio, una sola regla |
+| 6022–6223 | CÓMO SE AVISA DE UN ERROR — también un solo sitio |
+| 6224–6314 | ENVIAR → replay automático del propio dibujo |
+| 6315–6407 | BLOQUEAR A ALGUIEN |
+| 6408–6431 | LO QUE ENVIASTE — y por qué es una miniatura y no el dibujo |
+| 6432–6602 | LO QUE LLEGA DE FUERA NO SE CREE SIN MIRARLO |
+| 6603–6790 | BANDEJA DE ENTRADA — "Pila de dibujos" |
+| 6791–7179 | LA PESTAÑA DE ENVIADOS |
+| 7180–7219 | MODO RESPUESTA |
+| 7220–7221 | GUARDAR (PNG + VIDEO + SKS) |
+| 7222–7233 | guardarBtn.addEventListener('click', () => modalEl.classList.add('open')); |
+| 7234–7507 | AVISAR DE QUE ALGO SE ESTÁ DESCARGANDO |
+| 7508–7637 | TU PROPIO ENLACE — compartir un dibujo con quien quieras |
+| 7638–7820 | VIDEO VERTICAL PARA COMPARTIR |
+| 7821–8400 | EL VIDEO SE CALCULA, NO SE GRABA |
+| 8401–8434 | FORMATO .SKS — SketchSend Stroke Format |
+| 8435–8485 | COMPARTIR EN LA GALERÍA PÚBLICA |
+| 8486–8586 | OPINIÓN DEL USUARIO → landing_testimonials |
+| 8587–8770 | MOTOR DE REPLAY EN TIEMPO REAL |
+| 8771–8791 | UTILIDADES |
+| 8792–8941 | AVISO FLOTANTE |
+| 8942–9015 | TÍTULO VOLADOR — transición animada login → header |
+| 9016–9025 | PANEL DE SETTINGS |
+| 9026–9273 | GUARDAR EL DIBUJO DE BIENVENIDA (solo @jose) |
+| 9274–9281 | PERFIL DE UN AMIGO |
+| 9282–10049 | BORRAR LA CUENTA |
+| 10050–10054 | INICIALIZACIÓN — directa, sin DOMContentLoaded |
+| 10055–10099 | applySeason(); |
+| 10100–10142 | ERROR LOGGING — captura errores de dispositivos reales |
+| 10143–10171 | SERVICE WORKER — registro con detección de actualización |
+| 10172–10499 | VIEWER PÚBLICO — ?view=SKETCHID |
 
 ---
 
 ## Todas las funciones, por orden alfabético
 
-`_caja` 7771 · `_unir` 7765 · `abrir` 7142
-`abrirAgregarAmigo` 5103 · `abrirEnviadas` 5748 · `abrirInbox` 7016
-`abrirLienzoInvitado` 3809 · `abrirOpinion` 8364 · `abrirPerfilAmigo` 9456
-`abrirSettings` 9056 · `abrirSolicitud` 5782 · `abrirTramo` 4539
-`aceptarSolicitud` 5508 · `activarNotificaciones` 3336 · `activate` 9723
-`actualizarBadge` 6650 · `actualizarBotones` 4645 · `agregarAmigo` 5174
-`ajustarReto` 4861 · `amistadesYaVistas` 5315 · `applyLang` 2748
-`applySeason` 3216 · `applyTheme` 9783 · `arrancarPresencia` 5899
-`arrancarRelojes` 6717 · `aspectoDe` 6419 · `aviso` 8661
-`bloquear` 6302 · `borrarCuenta` 9321 · `buildCarousel` 6165
-`buscarDestinatario` 3534 · `caducaDe` 6436 · `cajaDeTrazos` 3061
-`cajaPrompt` 4821 · `cambiarFrase` 4835 · `cambiarPestana` 6842
-`cargarAmigos` 5062 · `cargarBandeja` 6573 · `cargarDiario` 9864
-`carruselVistoDesde` 5306 · `cerrar` 7185 · `cerrarInbox` 7027
-`cerrarReplay` 8618 · `cerrarSettings` 9584 · `cerrarVisor` 10307
-`checkLogin` 3963 · `clavePrimeraVez` 5555 · `codecDelVideo` 7871
-`compartirEnlace` 5021 · `comprimirGaps` 8483 · `contextoFirebase` 5241
-`coords` 4445 · `copiarEnlaceDelDibujo` 7439 · `cuadro` 8167
-`cuadro` 10232 · `daIgual` 6005 · `dentroDelLienzo` 4532
-`dentroDelLimiteDeEnvio` 6193 · `denunciar` 4990 · `desbloquear` 6338
-`descargar` 7194 · `descargarDataURL` 7211 · `descubrir` 72
-`despedirse` 9247 · `diaActual` 3188 · `dibujar` 4565
-`dibujarFirma` 7253 · `doLogout` 3972 · `empezarTrazo` 4428
-`encuadrar` 3089 · `enlaceInvitacion` 2955 · `entrarModoRespuesta` 7074
-`enviarSketchFirestore` 6486 · `esAmistadNueva` 5328 · `esc` 2734
-`esconderArranca` 4885 · `esCreador` 5938 · `esDark` 3115
-`esIos` 3361 · `estaBloqueado` 6298 · `estadoPresencia` 5853
-`estadoUsername` 3516 · `etiquetaDe` 5982 · `fallo` 6009
-`fallo` 7175 · `faseDeCuadro` 8026 · `fcmDisponible` 3359
-`filaPersona` 5708 · `finalizarLogin` 3885 · `firmaDelDibujo` 7433
-`fondoCanvas` 3156 · `fondoDelDibujo` 3147 · `formatoCuenta` 6703
-`formatoVideo` 7546 · `genAvatar` 8787 · `generarShortCode` 2980
-`getBaseUrl` 2965 · `getPrompts` 4819 · `getScaleTransform` 3049
-`grosor` 4470 · `guardarBienvenida` 8912 · `guardarBorrador` 3752
-`guardarBorradorPronto` 3747 · `hayCuenta` 3737 · `hayReto` 3186
-`identidad` 5963 · `idiomaDelAparato` 2723 · `inclinacionDe` 4439
-`iniciarDibujo` 4551 · `iniciarPromptsCanvas` 4946 · `iniciarReplay` 8550
-`iniciarReplayInbox` 7036 · `iosSinInstalar` 3286 · `limiteAlcanzado` 4513
-`limpiarCanvas` 5034 · `listo` 7165 · `loadQR` 9711
-`logRemoteError` 9979 · `loop` 10183 · `manejarLoginGoogle` 4178
-`marcarAmistadVista` 5319 · `marcarPresencia` 5891 · `marcarSenal` 4288
-`marcarVisto` 6742 · `medirLienzoReplay` 8516 · `miniaturaDeTrazos` 6444
-`mostrarApp` 3687 · `mostrarArranca` 4877 · `mostrarIdea` 4911
-`mostrarLogin` 3472 · `mostrarPantallaUsername` 3613 · `mostrarPrimeraVez` 5566
-`mostrarReto` 4891 · `mostrarVerificacion` 3483 · `muxarMP4` 7787
-`normalizarUsername` 3511 · `ocultarPrompt` 4929 · `ocultarTodasLasPantallas` 3437
-`onTouch` 7049 · `openPopup` 4660 · `paisAproximado` 2972
-`pararDibujo` 4605 · `pedirCuenta` 3789 · `perfilDe` 5335
-`pintarAmigosAjustes` 9001 · `pintarBloqueados` 8951 · `pintarCajaBienvenida` 8896
-`pintarCarrusel` 6034 · `pintarContadorEnviados` 6785 · `pintarCuadroVideo` 8032
-`pintarEnviados` 6792 · `pintarFilaNotif` 3367 · `pintarFirmaVideo` 7683
-`pintarFrase` 4830 · `pintarMiIdentidad` 3864 · `pintarMotivoCuenta` 3462
-`pintarReto` 3199 · `pintarSenal` 4272 · `poner` 7155
-`ponerPunto` 5911 · `posicionarVoladorEnLogin` 8809 · `preguntarPorQueSeVa` 9176
-`prepararFirmaVideo` 7648 · `prepararVideo` 7886 · `rechazarSolicitud` 5519
-`rectRedondo` 7231 · `recuperarBorrador` 3763 · `redibujar` 4749
-`redo` 4737 · `refrescarPuntos` 5869 · `refrescarTokenPush` 3296
-`rehacerEscuchaAmistades` 5425 · `renderInbox` 6860 · `reproducirLoop` 8570
-`resetPromptTimer` 4940 · `retoDelDia` 3189 · `safeUrl` 2741
-`salirModoRespuesta` 7091 · `saneaTrazos` 6408 · `semanaActual` 3193
-`sesionLoBastanteReciente` 9301 · `setupCanvas` 4322 · `showExpired` 10334
-`sigueSiendoAmigo` 6365 · `solicitudesPendientes` 5475 · `ssAlert` 8777
-`ssConfirm` 8767 · `ssModal` 8704 · `ssPrompt` 8772
-`ssPromptLargo` 8781 · `syncDiarioToggle` 9856 · `syncReplayToggle` 9825
-`t` 2731 · `textoReto` 3195 · `toast` 8633
-`undo` 4722 · `updateThumbSize` 4676 · `videoExacto` 8056
-`videoGrabado` 8142 · `vigilarAmistades` 5349 · `vigilarBloqueados` 6175
-`vigilarEnviados` 6759 · `vigilarSenal` 4304 · `vigilarUsername` 3574
-`volarAlHeader` 8814 · `volverAlLienzo` 3802 · `waitFirebase` 10068
-`yaVioLaPrimeraVez` 5560
+`_caja` 7898 · `_unir` 7892 · `abrir` 7253
+`abrirAgregarAmigo` 5140 · `abrirEnviadas` 5785 · `abrirInbox` 7053
+`abrirLienzoInvitado` 3846 · `abrirOpinion` 8491 · `abrirPerfilAmigo` 9596
+`abrirSettings` 9196 · `abrirSolicitud` 5819 · `abrirTramo` 4576
+`aceptarSolicitud` 5545 · `activarNotificaciones` 3373 · `activate` 9863
+`actualizarBadge` 6687 · `actualizarBotones` 4682 · `agregarAmigo` 5211
+`ajustarReto` 4898 · `amistadesYaVistas` 5352 · `applyLang` 2785
+`applySeason` 3253 · `applyTheme` 9923 · `arrancarPresencia` 5936
+`arrancarRelojes` 6754 · `aspectoDe` 6456 · `aviso` 8801
+`bloquear` 6339 · `borrarCuenta` 9461 · `buildCarousel` 6202
+`buscarDestinatario` 3571 · `caducaDe` 6473 · `cajaDeTrazos` 3098
+`cajaPrompt` 4858 · `cambiarFrase` 4872 · `cambiarPestana` 6879
+`cargarAmigos` 5099 · `cargarBandeja` 6610 · `cargarDiario` 10004
+`carruselVistoDesde` 5343 · `cerrar` 7296 · `cerrarInbox` 7064
+`cerrarReplay` 8750 · `cerrarSettings` 9724 · `cerrarVisor` 10447
+`checkLogin` 4000 · `clavePrimeraVez` 5592 · `codecDelVideo` 7998
+`compartirDibujoRecibido` 7096 · `compartirEnlace` 5058 · `comprimirGaps` 8610
+`contextoFirebase` 5278 · `coords` 4482 · `copiarEnlaceDelDibujo` 7578
+`crearEnlacePublico` 7562 · `cuadro` 8294 · `cuadro` 10372
+`daIgual` 6042 · `dentroDelLienzo` 4569 · `dentroDelLimiteDeEnvio` 6230
+`denunciar` 5027 · `desbloquear` 6375 · `descargar` 7305
+`descargarDataURL` 7322 · `descubrir` 72 · `despedirse` 9387
+`diaActual` 3225 · `dibujar` 4602 · `dibujarFirma` 7364
+`doLogout` 4009 · `empezarTrazo` 4465 · `encuadrar` 3126
+`enlaceInvitacion` 2992 · `entrarModoRespuesta` 7185 · `enviarSketchFirestore` 6523
+`esAmistadNueva` 5365 · `esc` 2771 · `esconderArranca` 4922
+`esCreador` 5975 · `esDark` 3152 · `esIos` 3398
+`estaBloqueado` 6335 · `estadoPresencia` 5890 · `estadoUsername` 3553
+`etiquetaDe` 6019 · `fallo` 6046 · `fallo` 7286
+`faseDeCuadro` 8153 · `fcmDisponible` 3396 · `filaPersona` 5745
+`finalizarLogin` 3922 · `firmaDelDibujo` 7544 · `fondoCanvas` 3193
+`fondoDelDibujo` 3184 · `formatoCuenta` 6740 · `formatoVideo` 7673
+`genAvatar` 8927 · `generarShortCode` 3017 · `getBaseUrl` 3002
+`getPrompts` 4856 · `getScaleTransform` 3086 · `grosor` 4507
+`guardarBienvenida` 9052 · `guardarBorrador` 3789 · `guardarBorradorPronto` 3784
+`hayCuenta` 3774 · `hayReto` 3223 · `identidad` 6000
+`idiomaDelAparato` 2760 · `inclinacionDe` 4476 · `iniciarDibujo` 4588
+`iniciarPromptsCanvas` 4983 · `iniciarReplay` 8682 · `iniciarReplayInbox` 7119
+`iosSinInstalar` 3323 · `limiteAlcanzado` 4550 · `limpiarCanvas` 5071
+`listo` 7276 · `loadQR` 9851 · `logRemoteError` 10119
+`loop` 10323 · `manejarLoginGoogle` 4215 · `marcarAmistadVista` 5356
+`marcarPresencia` 5928 · `marcarSenal` 4325 · `marcarVisto` 6779
+`medirLienzoReplay` 8643 · `miniaturaDeTrazos` 6481 · `mostrarApp` 3724
+`mostrarArranca` 4914 · `mostrarIdea` 4948 · `mostrarLogin` 3509
+`mostrarPantallaUsername` 3650 · `mostrarPrimeraVez` 5603 · `mostrarReto` 4928
+`mostrarVerificacion` 3520 · `muxarMP4` 7914 · `normalizarUsername` 3548
+`ocultarPrompt` 4966 · `ocultarTodasLasPantallas` 3474 · `openPopup` 4697
+`paisAproximado` 3009 · `pararDibujo` 4642 · `pedirCuenta` 3826
+`perfilDe` 5372 · `pintarAmigosAjustes` 9141 · `pintarBloqueados` 9091
+`pintarCajaBienvenida` 9036 · `pintarCarrusel` 6071 · `pintarContadorEnviados` 6822
+`pintarCuadroVideo` 8159 · `pintarEnviados` 6829 · `pintarFilaNotif` 3404
+`pintarFirmaVideo` 7810 · `pintarFrase` 4867 · `pintarMiIdentidad` 3901
+`pintarMotivoCuenta` 3499 · `pintarReto` 3236 · `pintarSenal` 4309
+`poner` 7266 · `ponerPunto` 5948 · `posicionarVoladorEnLogin` 8949
+`preguntarPorQueSeVa` 9316 · `prepararFirmaVideo` 7775 · `prepararVideo` 8013
+`puedeCompartirse` 7088 · `rechazarSolicitud` 5556 · `rectRedondo` 7342
+`recuperarBorrador` 3800 · `redibujar` 4786 · `redo` 4774
+`refrescarPuntos` 5906 · `refrescarTokenPush` 3333 · `rehacerEscuchaAmistades` 5462
+`renderInbox` 6897 · `reproducirLoop` 8702 · `resetPromptTimer` 4977
+`responder` 7148 · `retoDelDia` 3226 · `safeUrl` 2778
+`salirModoRespuesta` 7202 · `saneaTrazos` 6445 · `semanaActual` 3230
+`sesionLoBastanteReciente` 9441 · `setupCanvas` 4359 · `showExpired` 10474
+`sigueSiendoAmigo` 6402 · `solicitudesPendientes` 5512 · `ssAlert` 8917
+`ssConfirm` 8907 · `ssModal` 8844 · `ssPrompt` 8912
+`ssPromptLargo` 8921 · `syncDiarioToggle` 9996 · `syncReplayToggle` 9965
+`t` 2768 · `textoReto` 3232 · `toast` 8773
+`undo` 4759 · `updateThumbSize` 4713 · `videoExacto` 8183
+`videoGrabado` 8269 · `vigilarAmistades` 5386 · `vigilarBloqueados` 6212
+`vigilarEnviados` 6796 · `vigilarSenal` 4341 · `vigilarUsername` 3611
+`volarAlHeader` 8954 · `volverAlLienzo` 3839 · `waitFirebase` 10208
+`yaVioLaPrimeraVez` 5597
 
 ---
 
@@ -248,6 +249,7 @@ garantizan. Antes de escribir algo parecido a una de estas, úsala.
 | `test-presence.js` | Prueba: el punto de conectado y el emparejado con el creador.     El punto tiene TRES esta |
 | `test-primera-vez.js` | La primera vez, el NEW, y el enlace de invitación. |
 | `test-prompts.js` | Prueba: las sugerencias sobre el lienzo.     Son dos cosas distintas que antes se mezclaba |
+| `test-replay-botones.js` | Los botones DENTRO del replay (R-a), y compartir un dibujo recibido. |
 | `test-routing.js` | Prueba: las rutas del sitio.     La raíz es la landing y la app vive en /app/. Lo delicado |
 | `test-seguridad.js` | Lo que entra de fuera, y lo que no puede costar dinero. |
 | `test-sin-cuenta.js` | R2 — dibujar sin cuenta. |
