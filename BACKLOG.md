@@ -6,6 +6,33 @@
 
 ---
 
+## ✅ HECHO EL 2026-12-30 (tarde) — enviar privado, como WhatsApp
+
+Jose, viéndolo publicado: «el candado debe ir junto al botón de enviar…
+pero había pensado que mejor el botón de Send tenga una flecha al lado,
+como dos botones unidos, y la flecha da la opción de enviar privado, como
+lo hace WhatsApp. ¿Qué piensas?».
+
+**Que es mejor que lo que yo había hecho, y por un motivo concreto:** un
+interruptor es un **modo**. Lo enciendes una vez, se queda encendido, y
+mañana decide por ti cuando ya no te acuerdas de haberlo tocado. Esto es
+una **decisión**, y se toma en el único momento en que se puede tomar bien:
+al enviar.
+
+| Qué | Cómo quedó |
+|---|---|
+| `[ Enviar ✉️ ][ ▲ ]` | Dos botones pegados. Lo normal es un toque; lo privado, dos |
+| El menú | Se abre arriba, se cierra tocando fuera o con Escape. Medido: cabe entero a 412 px y a 1200 px |
+| La flecha no se desactiva | `enviar()` ya comprueba el dibujo y los destinatarios, así que abrirla sin nada elegido avisa igual que pulsar Enviar. Un estado menos que sincronizar |
+| **El sello 🔒 Privado** | En la **bandeja** —para saberlo ANTES de abrirlo, que es cuando sirve— y en **Enviados**, para saber con qué lo mandaste. Una sola función, `selloPrivado()`, usada por las dos listas |
+| Lo normal no lleva sello | Marcar lo normal es ruido. El sello solo aparece donde dice algo |
+
+Y se fue el `localStorage` del modo, `pintarCandado`, su gancho en
+`applyLang` y el CSS del candado: la idea de Jose no solo es mejor, es
+menos código.
+
+---
+
 ## 📝 Anotado el 2026-12-30 — EL LOGO: UN SOLO ARCOÍRIS, NO DOS
 
 Jose: «el logo aún no me gusta, la animación del arcoíris debe ser una sola

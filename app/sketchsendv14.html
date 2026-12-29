@@ -606,16 +606,49 @@
     }
 
     /* Botones flotantes undo/redo dentro del canvas */
-    /* El candado: abierto, quien lo recibe puede compartirlo; cerrado, el
-       dibujo es solo para esa persona y el botón del enlace no le sale. */
-    .candado {
-      flex:none; width:32px; height:32px; border-radius:50%; font-size:.9rem;
-      border:1px solid var(--border); background:var(--surface2); color:var(--text);
-      cursor:pointer; transition:border-color .15s, background .15s;
-      display:flex; align-items:center; justify-content:center;
+    /* DOS BOTONES PEGADOS, COMO EN WHATSAPP.
+       Enviar manda. La flecha abre la única otra forma de mandarlo: en
+       privado. Así lo normal es un toque y lo excepcional son dos, que es
+       el orden correcto — y no queda ningún interruptor encendido de ayer
+       decidiendo por ti lo que mandas hoy. */
+    /* «Privado» sobre el dibujo, en la bandeja y en Enviados. Una sola
+       regla para los dos sitios: es la misma cosa dicha en dos listas, y
+       si se escribiera dos veces acabarían diciéndolo distinto. */
+    .sello-privado {
+      display:inline-flex; align-items:center; gap:4px; flex:none;
+      font-size:0.64rem; font-weight:700; letter-spacing:.04em;
+      padding:2px 7px 2px 5px; border-radius:20px;
+      background:var(--surface2); border:1px solid var(--border); color:var(--muted);
     }
-    .candado[aria-pressed="true"] { border-color:var(--accent); background:var(--glow); }
-    .candado:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .inbox-card .sello-privado { align-self:flex-start; margin-top:3px; }
+    .outbox-item .sello-privado { margin-top:2px; }
+
+    .enviar-par { position:relative; display:flex; flex:none; }
+    .enviar-par .sbtn { border-radius:8px 0 0 8px; }
+    .sbtn-flecha {
+      border-radius:0 8px 8px 0; padding:6px 10px; font-size:.68rem;
+      box-shadow:none; min-width:34px;
+      border-left:1px solid rgba(255,255,255,0.28);
+    }
+    .sbtn-flecha[aria-expanded="true"] { transform:none; filter:brightness(1.15); }
+    #enviar-menu {
+      position:absolute; bottom:calc(100% + 8px); right:0; z-index:40;
+      min-width:220px; max-width:min(300px, 86vw);
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:12px; box-shadow:0 12px 34px rgba(0,0,0,0.45);
+      padding:6px; text-align:left;
+    }
+    .menu-op {
+      display:block; width:100%; text-align:left; border:0; background:transparent;
+      color:var(--text); font-family:var(--sans); font-size:.86rem; font-weight:600;
+      padding:9px 10px 2px; border-radius:8px; cursor:pointer;
+    }
+    .menu-op:hover { background:var(--surface2); }
+    .menu-op:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+    .menu-sub {
+      font-size:.74rem; color:var(--muted); padding:0 10px 9px; line-height:1.4;
+      pointer-events:none;
+    }
 
     .fbtns {
       position:absolute; top:30px; left:30px; display:flex; gap:7px; z-index:10;
@@ -1863,8 +1896,15 @@
         <div class="strip-hdr">
           <button class="strip-back" id="strip-back" style="display:none;" title="Cancelar respuesta">←</button>
           <span class="clabel" id="strip-label">Enviar a <span id="sel-count" style="color:var(--accent2)"></span></span>
-          <button class="candado" id="privado-btn" aria-pressed="false">🔓</button>
-          <button class="sbtn" id="enviar-btn" disabled>Enviar ✉️</button>
+          <div class="enviar-par">
+            <button class="sbtn" id="enviar-btn" disabled>Enviar ✉️</button>
+            <button class="sbtn sbtn-flecha" id="enviar-mas"
+                    aria-haspopup="true" aria-expanded="false">▲</button>
+            <div id="enviar-menu" hidden>
+              <button class="menu-op" id="enviar-privado-op"></button>
+              <div class="menu-sub" id="enviar-privado-sub"></div>
+            </div>
+          </div>
         </div>
         <div class="carousel" id="carousel"></div>
       </div>
@@ -2398,10 +2438,11 @@ const I18N = {
     inv_entrar: 'Entrar',
     inv_por_enlace: 'Crea una cuenta para tener tu enlace',
     save_enlace: '🔗 Copiar enlace',
-    priv_on: '🔒 Privado — solo para quien lo reciba',
-    priv_off: '🔓 Quien lo reciba podrá compartirlo',
-    priv_tit_on: 'Privado: no se podrá compartir',
-    priv_tit_off: 'Se podrá compartir. Toca para hacerlo privado',
+    priv_enviar: '🔒 Enviar privado',
+    priv_sub: 'Solo quien lo reciba podrá verlo. No podrá sacar un enlace.',
+    priv_mas: 'Más formas de enviar',
+    priv_hecho: '🔒 Enviado en privado',
+    priv_etiqueta: 'Privado',
     outbox_compartido: 'Lo compartió',
     aviso_compartido: '{quien} compartió tu dibujo',
     lbl_aviso_comp: 'Avisarme si comparten mi dibujo',
@@ -2650,10 +2691,11 @@ const I18N = {
     inv_entrar: 'Sign in',
     inv_por_enlace: 'Create an account to get your link',
     save_enlace: '🔗 Copy link',
-    priv_on: '🔒 Private — only for whoever gets it',
-    priv_off: '🔓 Whoever gets it can share it',
-    priv_tit_on: 'Private: it cannot be shared',
-    priv_tit_off: 'Can be shared. Tap to make it private',
+    priv_enviar: '🔒 Send privately',
+    priv_sub: 'Only the person who gets it can see it. They cannot make a link.',
+    priv_mas: 'More ways to send',
+    priv_hecho: '🔒 Sent privately',
+    priv_etiqueta: 'Private',
     outbox_compartido: 'They shared it',
     aviso_compartido: '{quien} shared your drawing',
     lbl_aviso_comp: 'Tell me if someone shares my drawing',
@@ -2873,6 +2915,10 @@ function applyLang() {
 
   // ── Header / app ──
   set('enviar-btn', 'send');
+  set('enviar-privado-op', 'priv_enviar');
+  set('enviar-privado-sub', 'priv_sub');
+  const _mas = document.getElementById('enviar-mas');
+  if (_mas) _mas.title = t('priv_mas');
   ['guardar-btn','guardar-btn-mob'].forEach(id => {
     const el = q(id); if (!el) return;
     const sp = el.querySelector('.hbtn-text');
@@ -2958,8 +3004,6 @@ function applyLang() {
      castellano con la app en inglés hasta que alguien lo abre. Lo cazó
      `test-idioma-mezclado`. */
   set('guardar-bienvenida', 'bienv_guardar');
-  /* El candado no lleva texto, pero su ayuda emergente sí. */
-  if (typeof pintarCandado === 'function') pintarCandado();
   set('lbl-app-section', 'app_section');
   set('lbl-change-name', 'change_name');
   set('lbl-change-name-sub', 'change_name_sub');
@@ -6396,7 +6440,50 @@ function dentroDelLimiteDeEnvio() {
   return true;
 }
 
-enviarBtn.addEventListener('click', async () => {
+/* ══════════════════════════════════════════════════════
+   ENVIAR, Y ENVIAR EN PRIVADO
+   ────────────────────────────────────────────────────
+   Idea de Jose: «que el botón de Send tenga una flecha al lado, como dos
+   botones unidos, uno dice Send y el otro es una flecha que da la opción
+   de enviar privado, como lo hace WhatsApp».
+
+   Es mejor que el interruptor que había. Un interruptor es un MODO: lo
+   enciendes una vez y sigue encendido mañana, cuando ya no te acuerdas, y
+   entonces no sabes con qué estás mandando. Esto es una DECISIÓN, y se
+   toma en el único momento en que se puede tomar bien: al enviar.
+══════════════════════════════════════════════════════ */
+const enviarMas  = document.getElementById('enviar-mas');
+const enviarMenu = document.getElementById('enviar-menu');
+
+function cerrarMenuEnviar() {
+  if (!enviarMenu) return;
+  enviarMenu.hidden = true;
+  if (enviarMas) enviarMas.setAttribute('aria-expanded', 'false');
+}
+
+if (enviarMas) {
+  enviarMas.addEventListener('click', e => {
+    e.stopPropagation();
+    const abierto = !enviarMenu.hidden;
+    enviarMenu.hidden = abierto;
+    enviarMas.setAttribute('aria-expanded', abierto ? 'false' : 'true');
+  });
+  /* Tocar fuera lo cierra, y Escape también: un menú del que no se sabe
+     salir es peor que no tenerlo. */
+  document.addEventListener('click', e => {
+    if (!enviarMenu.hidden && !e.target.closest('.enviar-par')) cerrarMenuEnviar();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarMenuEnviar(); });
+  document.getElementById('enviar-privado-op').addEventListener('click', () => {
+    cerrarMenuEnviar();
+    enviar(true);
+  });
+}
+
+enviarBtn.addEventListener('click', () => enviar(false));
+
+async function enviar(privado) {
+  cerrarMenuEnviar();
   if (!trazos.length) { toast(t('draw_first')); return; }
   /* R2: aquí es donde de verdad hace falta la cuenta —hay que saber quién
      lo manda y a quién—, así que es aquí donde se pide, y no antes. */
@@ -6442,14 +6529,14 @@ enviarBtn.addEventListener('click', async () => {
     const p2 = (amigosCache || []).find(a => a.id === uid);
     return p2 ? etiquetaDe(p2) : (replyingTo && replyingTo.nombre ? etiquetaDe(replyingTo) : '?');
   };
-  const res = await Promise.allSettled(destinos.map(uid => enviarSketchFirestore(uid)));
+  const res = await Promise.allSettled(destinos.map(uid => enviarSketchFirestore(uid, privado)));
   const fallaron = destinos.filter((uid, i) => res[i].status === 'rejected');
   const salieron = destinos.length - fallaron.length;
 
   res.forEach((r, i) => { if (r.status === 'rejected') logRemoteError('enviarSketch', r.reason); });
 
   if (salieron > 0) {
-    toast('✅ ' + t('sent_generic'));
+    toast(privado ? t('priv_hecho') : '✅ ' + t('sent_generic'));
     /* El replay solo si de verdad salió algo. */
     if (ls.get('ss_replay_self') !== 'false') setTimeout(() => iniciarReplay(snap), 300);
   }
@@ -6462,7 +6549,7 @@ enviarBtn.addEventListener('click', async () => {
   document.querySelectorAll('.citem.sel').forEach(el => el.classList.remove('sel'));
   selCount.textContent = '';
   enviarBtn.disabled = true;
-});
+}
 
 /* ══════════════════════════════════════════════════════
    BLOQUEAR A ALGUIEN
@@ -6673,7 +6760,7 @@ function miniaturaDeTrazos(trazosDibujo) {
   }
 }
 
-async function enviarSketchFirestore(toUid) {
+async function enviarSketchFirestore(toUid, privado) {
   /* El bloqueo se mira ANTES que nada: no hace falta sesión ni nada del
      servidor para saber que no quieres mandarle a esta persona. */
   if (estaBloqueado(toUid)) {
@@ -6719,13 +6806,17 @@ async function enviarSketchFirestore(toUid) {
          ver `caducaDe`. */
       expiresAt: caduca,
       duraMs: DURA_MS,
-      /* ENTREGA 3 — LO DECIDE EL CANDADO DEL BOTÓN DE ENVIAR.
+      /* ENTREGA 3 — LO DECIDE CÓMO SE PULSÓ ENVIAR.
 
-         Cerrado, el dibujo solo lo abren quien lo mandó y quien lo
-         recibió, y a quien lo recibe no le sale el botón del enlace.
-         Abierto, que es lo normal, puede compartirlo si quiere — y a ti te
-         llega el aviso de que lo hizo. */
-      privado: enviarPrivado,
+         Normal: quien lo recibe puede sacar un enlace si quiere, y a ti te
+         llega el aviso de que lo hizo. Privado (la flecha): solo lo abren
+         quien lo mandó y quien lo recibió, y a quien lo recibe no le sale
+         el botón del enlace.
+
+         Viaja como argumento y no como un ajuste guardado a propósito: un
+         interruptor que se queda puesto decide por ti en el siguiente
+         dibujo, cuando ya no te acuerdas de haberlo tocado. */
+      privado: !!privado,
       viewed: false,
       /* Número de semana del reto, no su texto: el texto cambia con el
          idioma de quien lo envía y así no se podría agrupar. Las reglas de
@@ -6748,6 +6839,10 @@ async function enviarSketchFirestore(toUid) {
       trazos: trazos.filter(x => x.tipo === 'seg').length,
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
       expiresAt: caduca,
+      /* También aquí, o el sello de «privado» no saldría en tu propia
+         lista de Enviados: esa lista se pinta con esta copia, no con el
+         dibujo. */
+      privado: !!privado,
       viewed: false
     }).catch(e => console.warn('enviados:', e.message));
     if (window.posthog) posthog.capture('sketch_sent', { strokeCount: trazos.length });
@@ -6973,6 +7068,7 @@ function vigilarEnviados() {
           trazos: x.trazos || 0,
           viewed: !!x.viewed,
           compartido: !!x.compartido,
+          privado: x.privado === true,
           createdAt: x.createdAt?.toMillis?.() || ahora,
           expiresAt: x.expiresAt?.toMillis?.() || (ahora + DURA_MS)
         };
@@ -6988,6 +7084,19 @@ function pintarContadorEnviados() {
   if (!b) return;
   const n = (enviadosCacheItems || []).length;
   b.textContent = t('tab_enviados') + (n ? ' (' + n + ')' : '');
+}
+
+/* El sello de «privado». Lo usan la bandeja y Enviados, así que vive en un
+   solo sitio. Devuelve null cuando el dibujo no es privado: no hay sello
+   de «esto se puede compartir», porque eso es lo normal y marcar lo normal
+   es ruido. */
+function selloPrivado(esPrivado) {
+  if (!esPrivado) return null;
+  const el = document.createElement('span');
+  el.className = 'sello-privado';
+  el.textContent = '🔒 ' + t('priv_etiqueta');
+  el.title = t('priv_sub');
+  return el;
 }
 
 function pintarEnviados() {
@@ -7037,6 +7146,9 @@ function pintarEnviados() {
                     : m.viewed     ? '✓ '  + t('outbox_visto')
                                    : t('outbox_sin_ver');
     it.appendChild(est);
+
+    const sello = selloPrivado(m.privado);
+    if (sello) it.appendChild(sello);
 
     grid.appendChild(it);
   });
@@ -7153,6 +7265,7 @@ function renderInbox() {
             <div class="inbox-card-name">${esc(etiquetaDe(msg.sender))}</div>
             <div class="inbox-card-sub">${esc(t('inbox_sent_you'))} · ${esc(agoText)}</div>
             ${msg.mensaje ? '<div class="inbox-card-msg">' + esc(msg.mensaje) + '</div>' : ''}
+            ${msg.privado ? '<span class="sello-privado" title="' + esc(t('priv_sub')) + '">🔒 ' + esc(t('priv_etiqueta')) + '</span>' : ''}
           </div>
         </div>
       </div>
@@ -7707,44 +7820,6 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
 ══════════════════════════════════════════════════════ */
 const DESTINO_PUBLICO = 'publico';
 let _enlacePublico = null;      /* { id, firma } */
-
-/* ══════════════════════════════════════════════════════
-   EL CANDADO: ¿PUEDE COMPARTIRLO QUIEN LO RECIBA?
-   ────────────────────────────────────────────────────
-   Abierto (por defecto, decisión de Jose): quien lo recibe ve el botón del
-   enlace dentro del replay y puede sacar una copia pública.
-   Cerrado: el dibujo es solo para esa persona y ese botón no le sale.
-
-   Se recuerda tu última elección. No es lo mismo que el valor por defecto
-   de la app: lo normal es abierto, pero si TÚ has decidido una vez que lo
-   tuyo va cerrado, volver a pedírtelo en cada dibujo es hacerte repetir
-   una decisión que ya tomaste.
-══════════════════════════════════════════════════════ */
-const CLAVE_PRIVADO = 'ss_enviar_privado_v1';
-/* `var` y no `let` a propósito: `applyLang` repinta el candado para que su
-   texto siga al idioma, y está antes que esta línea en el archivo. Con
-   `let` sería zona muerta temporal. Ya nos pasó con `_capVideo`. */
-var enviarPrivado = ls.get(CLAVE_PRIVADO) === 'true';
-
-function pintarCandado() {
-  const b = document.getElementById('privado-btn');
-  if (!b) return;
-  b.textContent = enviarPrivado ? '🔒' : '🔓';
-  b.setAttribute('aria-pressed', enviarPrivado ? 'true' : 'false');
-  b.title = t(enviarPrivado ? 'priv_tit_on' : 'priv_tit_off');
-}
-
-(function engancharCandado() {
-  const b = document.getElementById('privado-btn');
-  if (!b) return;
-  b.addEventListener('click', () => {
-    enviarPrivado = !enviarPrivado;
-    ls.set(CLAVE_PRIVADO, enviarPrivado ? 'true' : 'false');
-    pintarCandado();
-    toast(t(enviarPrivado ? 'priv_on' : 'priv_off'));
-  });
-  pintarCandado();
-})();
 
 /* Una firma barata del dibujo: si cambia, hace falta otro enlace. */
 function firmaDelDibujo() {

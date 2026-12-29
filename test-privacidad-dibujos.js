@@ -7,10 +7,12 @@
  *
  * Lo que cambia, y lo que NO:
  *
- *   · Lo decide el candado que hay junto a Enviar. Cerrado, solo lo abren
- *     quien lo mandó y quien lo recibió, y a quien lo recibe no le sale el
- *     botón del enlace. Abierto, que es lo normal, puede compartirlo — y a
- *     quien lo dibujó le llega el aviso de que lo hizo.
+ *   · Lo decide cómo se pulsó Enviar. Normal, quien lo recibe puede sacar
+ *     un enlace — y a quien lo dibujó le llega el aviso de que lo hizo.
+ *     Por la flecha de al lado, privado: solo lo abren quien lo mandó y
+ *     quien lo recibió, y a quien lo recibe no le sale el botón del
+ *     enlace. Y lleva su sello en las dos listas, para saberlo antes de
+ *     abrirlo.
  *   · Lo PÚBLICO sigue siendo público, y a propósito: los enlaces que
  *     creas tú —Guardar → Copiar enlace, y compartir dentro del replay—
  *     escriben una copia SIN la marca. Un mensaje es privado; publicar es
@@ -64,8 +66,8 @@ function puedeAbrir(doc, uid) {
   chk(puedeAbrir(viejo, 'u-otro'), 'un dibujo de ANTES se sigue abriendo: no se rompe ningún enlace');
 
   /* ── 3. El código escribe la marca donde toca ────────────────────── */
-  chk(/privado: enviarPrivado,\s*\n\s*viewed: false,/.test(APP),
-      'lo que envías lleva siempre el campo, con lo que diga el candado');
+  chk(/privado: !!privado,\s*\n\s*viewed: false,/.test(APP),
+      'lo que envías lleva siempre el campo, con lo que diga la flecha');
   chk(/privado: d\.privado === true,/.test(APP),
       'y la bandeja se lo lleva, o el botón de compartir no se apagaría');
   chk(/privado: true,\s*\n\s*createdAt: FieldValue\.serverTimestamp\(\)/.test(FUNCS),
@@ -108,26 +110,65 @@ function puedeAbrir(doc, uid) {
   chk(textos.es && textos.en && textos.es !== textos.en,
       'con su texto en los dos idiomas', textos);
 
-  /* ── 5. El candado al enviar, y los tres estados de Enviados ────── */
-  const candado = await p.evaluate(() => {
-    const b = document.getElementById('privado-btn');
-    const antes = { texto: b.textContent, pulsado: b.getAttribute('aria-pressed'), valor: enviarPrivado };
-    b.click();
-    const despues = { texto: b.textContent, pulsado: b.getAttribute('aria-pressed'), valor: enviarPrivado };
-    b.click();   /* y lo dejamos como estaba */
-    return { antes, despues, recordado: localStorage.getItem('ss_enviar_privado_v1') };
+  /* ── 5. Enviar, y enviar en privado ──────────────────────────────
+     Idea de Jose: dos botones pegados, como WhatsApp. Lo normal es un
+     toque; lo excepcional, la flecha. Es mejor que el interruptor que
+     tenía antes porque un interruptor es un MODO: se queda encendido de
+     ayer y decide por ti hoy, cuando ya no te acuerdas de haberlo tocado. */
+  const envio = await p.evaluate(async () => {
+    const env = document.getElementById('enviar-btn');
+    const fl  = document.getElementById('enviar-mas');
+    const menu = document.getElementById('enviar-menu');
+    const re = env.getBoundingClientRect(), rf = fl.getBoundingClientRect();
+    const antes = menu.hidden;
+    fl.click();
+    const abierto = !menu.hidden;
+    const rm = menu.getBoundingClientRect();
+    /* Tocar fuera lo cierra. */
+    document.body.click();
+    await new Promise(r => setTimeout(r, 50));
+    return {
+      pegados: Math.round(rf.left - re.right),
+      mismaAltura: Math.round(rf.height) === Math.round(re.height),
+      empezabaCerrado: antes,
+      abre: abierto,
+      cierraFuera: menu.hidden,
+      cabe: rm.left >= 0 && rm.right <= innerWidth && rm.top >= 0,
+      flechaAncho: Math.round(rf.width),
+      expandido: fl.getAttribute('aria-expanded'),
+    };
   });
-  chk(candado.antes.valor === false && candado.antes.texto === '🔓',
-      'por defecto el dibujo se puede compartir, como pidió Jose', candado);
-  chk(candado.despues.valor === true && candado.despues.texto === '🔒',
-      'y el candado lo cierra', candado);
-  chk(candado.despues.pulsado === 'true',
-      'con su estado para quien no ve el emoji', candado);
-  chk(candado.recordado !== null,
-      'y tu elección se recuerda: no se pregunta en cada dibujo', candado);
+  chk(envio.pegados === 0 && envio.mismaAltura,
+      'la flecha va pegada a Enviar y con su misma altura', envio);
+  chk(envio.empezabaCerrado && envio.abre,
+      'el menú empieza cerrado y la flecha lo abre', envio);
+  chk(envio.cierraFuera, 'y tocar fuera lo cierra', envio);
+  chk(envio.cabe, 'el menú cabe entero en pantalla', envio);
+  chk(envio.flechaAncho >= 34, 'la flecha es bastante ancha para el dedo', envio);
 
-  chk(/privado: enviarPrivado,/.test(APP),
-      'lo que se envía usa el candado, no un valor fijo');
+  chk(/async function enviar\(privado\)/.test(APP),
+      'enviar recibe la privacidad como argumento');
+  chk(/privado: !!privado,/.test(APP),
+      'y el dibujo la lleva, no la consulta de ningún sitio');
+  chk(!/ss_enviar_privado/.test(APP) && !/privado-btn/.test(APP),
+      'ya no queda ningún interruptor guardado que decida por ti mañana');
+
+  /* El sello, que es lo que deja saberlo ANTES de abrirlo. */
+  const sello = await p.evaluate(() => {
+    const si = selloPrivado(true), no = selloPrivado(false);
+    return { hay: !!si, texto: si ? si.textContent.trim() : '', ayuda: si ? si.title : '', noHay: no === null };
+  });
+  chk(sello.hay && /🔒/.test(sello.texto) && sello.texto.length > 2,
+      'el sello lleva candado Y la palabra, no solo un icono suelto', sello);
+  chk(sello.noHay,
+      'y lo normal no lleva sello: marcar lo normal es ruido', sello);
+  chk(/\$\{msg\.privado \? '<span class="sello-privado"/.test(APP),
+      'sale en la bandeja, para saberlo ANTES de abrir el dibujo');
+  chk(/const sello = selloPrivado\(m\.privado\);/.test(APP),
+      'y en Enviados, para saber con qué lo mandaste');
+  chk(/privado: x\.privado === true,/.test(APP),
+      'que para eso la copia de Enviados se trae el campo');
+
   chk(/copiaDe: copiaDe \|\| null,/.test(APP),
       'la copia pública dice de qué dibujo salió');
   chk(/m\.compartido \? '🔗 ' \+ t\('outbox_compartido'\)/.test(APP),
