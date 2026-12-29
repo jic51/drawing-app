@@ -29,8 +29,9 @@
  *   4. Y días después, con todo funcionando:
  *        node scripts/mudar-privados.js --clave ... --limpiar --hazlo
  *
- * ⚠️ Ese .json abre tu base de datos entera. No lo metas en el repo
- *    (`.gitignore` ya ignora *.json de credenciales) y bórralo al acabar.
+ * ⚠️ Ese .json abre tu base de datos ENTERA, sin pasar por las reglas.
+ *    Déjalo FUERA del repo —en Descargas está bien— y bórralo al acabar.
+ *    El `.gitignore` no lo ignora: si lo metes aquí, se sube.
  */
 const path = require('path');
 
@@ -48,11 +49,18 @@ if (!CLAVE) {
   process.exit(1);
 }
 
+/* `firebase-admin` ya está instalado en `functions/`, que es donde lo usan
+   las Cloud Functions. Node no mira ahí por su cuenta —busca hacia arriba
+   desde este archivo, nunca hacia dentro de otra carpeta—, así que se le
+   dice dónde está. Así no hay que instalar nada otra vez. */
 let admin;
-try {
-  admin = require('firebase-admin');
-} catch (e) {
-  console.error('Falta firebase-admin. Instálalo:  npm i firebase-admin');
+for (const sitio of ['firebase-admin', path.join(__dirname, '..', 'functions', 'node_modules', 'firebase-admin')]) {
+  try { admin = require(sitio); break; } catch (e) { /* se prueba el siguiente */ }
+}
+if (!admin) {
+  console.error('No encuentro firebase-admin.');
+  console.error('Lo más fácil:  cd functions && npm install && cd ..');
+  console.error('Y vuelve a correr esto desde la raíz del repo.');
   process.exit(1);
 }
 
