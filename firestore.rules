@@ -236,18 +236,22 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.de == request.auth.uid;
     }
 
-    /* ── CONTADORES DE LA LANDING ────────────────────────────────────
-       CAMBIO: antes cualquiera con cuenta podía escribir lo que quisiera y
-       dejar el contador en lo que le apeteciera. Ahora solo se admiten
-       incrementos de los campos conocidos. */
+    /* ── CONTADORES DE LA LANDING ──────────────────────────────────── */
     match /stats/{doc} {
       allow read: if true;
-      /* Solo se admiten estos campos y ninguno más, así que nadie puede
-         meter basura. No impide poner un número cualquiera —eso en reglas
-         es incómodo de verdad—, pero sí que el documento se llene de
-         cosas raras, que era lo que estaba abierto de par en par. */
-      allow write: if request.auth != null
-                   && request.resource.data.keys().hasOnly(['sketchesSent', 'usuarios', 'zonas']);
+      /* CAMBIO (S8): cerrado a todo el mundo.
+
+         Antes se limitaba QUÉ campos se escribían, pero no con qué
+         valores: cualquiera con cuenta podía dejar la landing diciendo el
+         número que le diera la gana. Limitar valores desde una regla es
+         incómodo de verdad, así que el navegador ya no escribe aquí.
+
+         Ahora lo lleva el servidor, que no pasa por estas reglas:
+           · `sketchesSent` lo suma `contarEnvio` al mandarse un dibujo.
+           · `usuarios` y `zonas` los cuenta `recontarLanding` una vez al
+             día. Contar en vez de ir sumando arregla de paso que el
+             número no bajara nunca cuando alguien borraba su cuenta. */
+      allow write: if false;
     }
 
     /* ── GALERÍA Y OPINIONES ─────────────────────────────────────────
@@ -381,7 +385,19 @@ service cloud.firestore {
        Con 17 usuarios, saber por qué se va uno vale más que cualquier
        estadística. */
     match /bajas/{doc} {
-      allow create: if request.resource.data.keys()
+      /* CAMBIO (S9): ahora exige sesión.
+
+         El comentario de arriba decía que no se pedía porque el momento es
+         delicado y perder el motivo por un token caducado sería perder lo
+         único que esa persona nos deja. Pero eso dejó de ser cierto cuando
+         se arregló el borrado de cuentas: ahora hay que haber entrado hace
+         menos de cuatro minutos para poder borrarla, así que en este punto
+         la sesión está viva con toda seguridad.
+
+         Era la última colección que se podía llenar desde fuera sin tener
+         siquiera una cuenta. */
+      allow create: if request.auth != null
+                    && request.resource.data.keys()
                        .hasOnly(['motivo','detalle','dias','lang','createdAt'])
                     && request.resource.size() < 4000;
       allow read, update, delete: if false;

@@ -156,6 +156,32 @@ exports.sendSketchNotification = onDocumentCreated('sketches/{sketchId}', async 
    varios megas solo para enterarse de un "visto". Aquí el servidor ya
    tiene el documento delante y no cuesta nada.
 ══════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════
+   LOS CONTADORES DE LA LANDING (S8)
+   ────────────────────────────────────────────────────
+   Antes los escribía el navegador. La regla podía limitar QUÉ campos, no
+   con qué valores, así que cualquiera con cuenta podía dejar la landing
+   diciendo lo que le apeteciera. Ahora `stats` está cerrado a todo el
+   mundo y solo escribe aquí el servidor, que no pasa por las reglas.
+
+   `sketchesSent` es un total acumulado: se suma al enviar y no baja aunque
+   el dibujo caduque, porque lo que cuenta es cuántos se han mandado.
+
+   No cuentan ni las copias públicas —pulsar «Copiar enlace» no es mandarle
+   un dibujo a nadie— ni el saludo de bienvenida, que lo manda la app a sí
+   misma y antes tampoco contaba.
+══════════════════════════════════════════════════════ */
+exports.contarEnvio = onDocumentCreated('sketches/{sketchId}', async (event) => {
+  const d = event.data && event.data.data();
+  if (!d || !d.to || d.to === 'publico' || d.esBienvenida) return;
+  try {
+    await getFirestore().collection('stats').doc('global')
+      .set({ sketchesSent: FieldValue.increment(1) }, { merge: true });
+  } catch (e) {
+    console.error('contarEnvio:', e.message);
+  }
+});
+
 exports.notifySketchViewed = onDocumentUpdated('sketches/{sketchId}', async (event) => {
   const antes = event.data.before.data();
   const ahora = event.data.after.data();
@@ -451,8 +477,49 @@ exports.avisoDiario = onSchedule(
       }
     }
     console.log('avisoDiario: ' + enviados + ' enviados, ' + fallidos + ' fallidos');
+
+    /* Y de paso, el recuento de la landing. Va aquí y no en su propia
+       función programada por una razón tonta pero real: cada función
+       programada es un trabajo de Cloud Scheduler que se paga, y esto hay
+       que hacerlo exactamente con la misma frecuencia. */
+    await recontarLanding(db);
   }
 );
+
+/* CONTAR, NO IR SUMANDO.
+
+   Sumar de uno en uno nunca baja: si alguien borra su cuenta, el número se
+   queda arriba para siempre. Jose ya lo había visto —«el contador de la
+   landing nunca baja»— y era eso.
+
+   Contar de verdad una vez al día lo arregla solo, y además no necesita
+   llevar la cuenta de a quién ya se contó, que era otro campo más en el
+   documento de cada persona.
+
+   `count()` no se baja los documentos: cobra una lectura por cada 1.000.
+   Las zonas sí hay que leerlas, porque hay que saber cuántas DISTINTAS
+   hay. Con los números de hoy son 17 lecturas al día. El día que sean
+   muchas, esto se convierte en un contador que mantiene cada escritura. */
+async function recontarLanding(db) {
+  try {
+    const cuenta = await db.collection('users').count().get();
+    const usuarios = cuenta.data().count || 0;
+
+    const zonas = {};
+    const snap = await db.collection('users').select('zona').get();
+    snap.forEach(d => {
+      const z = (d.data() || {}).zona;
+      if (z) zonas[z] = (zonas[z] || 0) + 1;
+    });
+
+    await db.collection('stats').doc('global')
+      .set({ usuarios, zonas }, { merge: true });
+    console.log('recontarLanding: ' + usuarios + ' cuentas, ' +
+                Object.keys(zonas).length + ' zonas');
+  } catch (e) {
+    console.error('recontarLanding:', e.message);
+  }
+}
 
 
 /* ══════════════════════════════════════════════════════

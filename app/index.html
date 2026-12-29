@@ -3804,13 +3804,15 @@ function mostrarPantallaUsername(nombre, fotoUrl) {
       });
       /* El correo NO va en el documento que todo el mundo puede leer. */
       await guardarPrivado(uid, { email: auth.currentUser.email || '' });
-      /* Contadores de la landing. Van en el mismo documento que los
-         dibujos enviados; cada zona horaria se cuenta una vez para poder
-         saber cuántas distintas hay sin guardar a quién pertenece. */
-      const zona = paisAproximado();
-      const stats = { usuarios: firebase.firestore.FieldValue.increment(1) };
-      if (zona) stats.zonas = { [zona]: firebase.firestore.FieldValue.increment(1) };
-      db.collection('stats').doc('global').set(stats, { merge: true }).catch(() => {});
+      /* Los contadores de la landing LOS ESCRIBE EL SERVIDOR (S8).
+
+         Desde aquí no se tocan: la regla solo podía limitar QUÉ campos se
+         escribían, no con qué valores, así que cualquiera con cuenta podía
+         dejar la landing diciendo lo que le apeteciera. Ahora el navegador
+         ni siquiera puede escribir en `stats`.
+
+         La zona sí se guarda —en tu propio documento, que es tuyo— y el
+         servidor cuenta las distintas a partir de ahí. */
       finalizarLogin(raw, nombre, fotoUrl);
     } catch(e) {
       errorEl.textContent = 'Error: ' + e.message; errorEl.style.display='block';
@@ -4184,19 +4186,14 @@ if (firebaseReady && auth) {
         if (!d.shortCode) updates.shortCode = generarShortCode();
         if (user.photoURL && !d.photoURL) updates.photoURL = user.photoURL;
         if (!d.uid) updates.uid = user.uid;
-        /* El contador de la landing solo subía al CREAR la cuenta, así que
-           los usuarios anteriores a ese código nunca se contaron: la
-           landing decía 2 habiendo 17. Esto lo repara solo — cada cuenta
-           se cuenta la primera vez que entra y queda marcada, así que
-           converge al número real sin tocar la consola y sin contar a
-           nadie dos veces. */
-        if (!d.contadoEnStats) {
-          updates.contadoEnStats = true;
-          const zonaU = paisAproximado();
-          const st = { usuarios: firebase.firestore.FieldValue.increment(1) };
-          if (zonaU && !d.zona) { st.zonas = { [zonaU]: firebase.firestore.FieldValue.increment(1) }; updates.zona = zonaU; }
-          db.collection('stats').doc('global').set(st, { merge: true }).catch(() => {});
-        }
+        /* Ya no hace falta ir contando cuenta a cuenta ni llevar la marca
+           de quién se contó: el servidor cuenta TODAS una vez al día, así
+           que el número sale exacto solo. Y de paso baja cuando alguien se
+           va, que es algo que sumando de uno en uno no pasaba nunca.
+
+           Lo único que sigue haciendo falta de aquí es la zona, porque el
+           navegador es el único que sabe dónde está. */
+        if (!d.zona) { const z = paisAproximado(); if (z) updates.zona = z; }
         if (Object.keys(updates).length > 0) {
           db.collection('users').doc(user.uid).update(updates).catch(() => {});
         }
@@ -6715,7 +6712,6 @@ async function enviarSketchFirestore(toUid) {
       expiresAt: caduca,
       viewed: false
     }).catch(e => console.warn('enviados:', e.message));
-    db.collection('stats').doc('global').set({ sketchesSent: firebase.firestore.FieldValue.increment(1) }, { merge: true }).catch(() => {});
     if (window.posthog) posthog.capture('sketch_sent', { strokeCount: trazos.length });
   } catch(e) {
     logRemoteError('enviarSketch', e);

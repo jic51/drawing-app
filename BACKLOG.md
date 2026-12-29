@@ -2,7 +2,70 @@
 
 > Este archivo es la fuente de verdad del proyecto.
 > Se actualiza en cada sesión de trabajo con Claude.
-> Última actualización: 2026-12-29
+> Última actualización: 2026-12-30
+
+---
+
+## ✅ HECHO EL 2026-12-30 — S8, y la mitad de S9
+
+### S8 — el contador de la landing
+
+La regla vieja limitaba QUÉ campos se escribían, pero no con qué valores:
+cualquiera con cuenta podía dejar la landing diciendo el número que le
+diera la gana. Limitar valores desde una regla es incómodo de verdad, así
+que ahora **el navegador no escribe ahí**. `stats` está cerrado a todo el
+mundo y lo lleva el servidor:
+
+| | |
+|---|---|
+| `sketchesSent` | Lo suma `contarEnvio` al crearse el dibujo. No cuenta las copias públicas —copiar un enlace no es mandárselo a nadie— ni el saludo de bienvenida |
+| `usuarios` y `zonas` | Los **cuenta** `recontarLanding`, una vez al día, dentro del aviso diario. Va ahí y no en su propia función programada porque cada una es un trabajo de Cloud Scheduler que se paga, y la frecuencia es la misma |
+
+**Y arregla de paso «el contador nunca baja»**, que estaba anotado desde el
+7 de diciembre. Sumar de uno en uno no baja cuando alguien borra su cuenta;
+contar sí. También quita la necesidad de ir marcando a quién se contó
+(`contadoEnStats`), porque contar no necesita memoria.
+
+`test-contadores.js` lo vigila.
+
+### S9 — lo barato está hecho; App Check es decisión tuya
+
+`bajas` **ya exige sesión**. No se pedía «porque el momento es delicado y
+un token caducado perdería el motivo», pero eso dejó de ser cierto cuando
+se arregló el borrado de cuentas: ahora hay que haber entrado hace menos de
+cuatro minutos para borrarla, así que la sesión está viva con seguridad.
+Era la última colección que se podía llenar sin tener siquiera cuenta.
+
+Quedan dos que **tienen que** funcionar sin sesión:
+
+| | Por qué sigue abierta |
+|---|---|
+| `_errors` | La mitad de los fallos que interesan pasan ANTES de entrar. Cerrarla es quedarse ciego justo donde más se ve |
+| `landing_emails` | Es el formulario de la landing. Quien se apunta no tiene cuenta todavía: ese es el sentido |
+
+**Lo que de verdad las cierra es App Check, y no lo encendí a propósito.**
+Las cuentas, que es lo que importa para decidir:
+
+- Escribir en Firestore cuesta unos **0,18 $ por cada 100.000**. Para que
+  alguien te haga un agujero de 18 $ tiene que mandar **diez millones** de
+  escrituras. Con 17 usuarios y nadie que te tenga manía, el riesgo real
+  hoy es de céntimos.
+- Y App Check mal puesto **deja fuera a usuarios de verdad**, que es un
+  daño inmediato y seguro a cambio de evitar uno hipotético.
+
+**Cuándo encenderlo:** cuando haya tráfico de verdad, o el día que veas un
+pico raro de escrituras en la consola. No antes.
+
+**Cómo, cuando toque** (es media hora, pero el orden importa):
+
+1. Consola de Firebase → App Check → registrar la app web con **reCAPTCHA
+   Enterprise**. Te da una clave de sitio.
+2. Meterla en `app/sketchsendv14.html` **y en `index.html`** — las dos
+   hablan con Firestore; si falta una, esa se queda fuera.
+3. Dejarlo en **«sin aplicar» (monitor) una semana**. La consola enseña qué
+   porcentaje de peticiones vienen verificadas. Si no llega a ~100%, hay
+   usuarios que se quedarían fuera: encontrar por qué antes de seguir.
+4. Solo entonces, aplicar. Primero Firestore; Storage después.
 
 ---
 
