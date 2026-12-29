@@ -2375,6 +2375,7 @@ const I18N = {
     inv_entrar: 'Entrar',
     inv_por_enlace: 'Crea una cuenta para tener tu enlace',
     save_enlace: '🔗 Copiar enlace',
+    visor_privado: 'Este dibujo es privado. Solo lo pueden ver quien lo envió y quien lo recibió.',
     replay_pista: 'Toca el dibujo para responder',
     replay_compartir: 'Compartir este dibujo',
     replay_cerrar: 'Cerrar sin responder',
@@ -2618,6 +2619,7 @@ const I18N = {
     inv_entrar: 'Sign in',
     inv_por_enlace: 'Create an account to get your link',
     save_enlace: '🔗 Copy link',
+    visor_privado: 'This drawing is private. Only the person who sent it and the person who got it can see it.',
     replay_pista: 'Tap the drawing to reply',
     replay_compartir: 'Share this drawing',
     replay_cerrar: 'Close without replying',
@@ -6677,6 +6679,18 @@ async function enviarSketchFirestore(toUid) {
          ver `caducaDe`. */
       expiresAt: caduca,
       duraMs: DURA_MS,
+      /* ENTREGA 3 — LO QUE MANDAS A ALGUIEN ES PARA ESA PERSONA.
+
+         Sin esto, cualquiera con el id podía abrir el dibujo: bastaba con
+         que al destinatario se le escapara la URL. Ahora solo lo abren él
+         y tú.
+
+         No hay interruptor a propósito. Lo público no desaparece, se
+         vuelve una decisión: Guardar → Copiar enlace, o el botón de
+         compartir dentro del replay, crean una COPIA sin esta marca que sí
+         se abre desde cualquier sitio. Un mensaje es privado; publicar es
+         algo que haces tú. */
+      privado: true,
       viewed: false,
       /* Número de semana del reto, no su texto: el texto cambia con el
          idioma de quien lo envía y así no se podría agrupar. Las reglas de
@@ -6750,6 +6764,10 @@ function cargarBandeja() {
                quién eres. */
             mensaje: d.mensaje || null,
             esBienvenida: !!d.esBienvenida,
+            /* Lo mira `puedeCompartirse` para apagar el botón del enlace
+               dentro del replay. Sin traerlo hasta aquí, el botón seguiría
+               encendido y crearía una copia pública de algo privado. */
+            privado: d.privado === true,
             viewed: d.viewed || false,
             visto: false
           };
@@ -10604,14 +10622,28 @@ if ('serviceWorker' in navigator) {
       }
 
     }).catch(err => {
+      /* «No es para ti» y «no existe» son cosas distintas y la persona
+         merece saber cuál. Firestore deniega la lectura de un dibujo
+         privado, así que llega aquí y no por el camino de `!doc.exists`.
+
+         Decir que es privado no filtra nada: ya sabía que había algo ahí,
+         porque tiene el enlace. Lo que no ve es el dibujo. */
+      if (err && err.code === 'permission-denied') { showPrivado(); return; }
       loadingEl.textContent = '⚠️ Error cargando el dibujo.';
       logRemoteError('viewer:load', err);
     });
   });
 
-  function showExpired() {
+  function showExpired() { finPantalla(t('viewer_expired')); }
+
+  /* Privado no es lo mismo que caducado: uno se acabó, el otro nunca fue
+     para ti. Misma pantalla, distinto texto. */
+  function showPrivado() { finPantalla('🔒 ' + t('visor_privado')); }
+
+  function finPantalla(texto) {
     loadingEl.style.display = 'none';
-    expiredEl.innerHTML = t('viewer_expired') + '<br><a href="./" style="color:var(--accent2);margin-top:8px;display:inline-block;">Go to SketchSend →</a>';
+    expiredEl.innerHTML = esc(texto) +
+      '<br><a href="./" style="color:var(--accent2);margin-top:8px;display:inline-block;">Go to SketchSend →</a>';
     expiredEl.style.display = 'block';
   }
 })();

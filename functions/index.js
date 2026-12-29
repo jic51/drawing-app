@@ -321,6 +321,9 @@ async function mandarBienvenida(db, creador, nuevo, datosCreador) {
          quién eres, y todo lo demás de la app es justamente NO escribir. */
       mensaje: String(d.mensaje || '').slice(0, 280) || null,
       esBienvenida: true,
+      /* Privado como cualquier otro dibujo que se manda a una persona: es
+         un saludo para quien acaba de entrar, no algo publicado. */
+      privado: true,
       createdAt: FieldValue.serverTimestamp(),
       expiresAt: caduca,
       duraMs: BIENVENIDA_DIAS * 24 * 3600 * 1000,

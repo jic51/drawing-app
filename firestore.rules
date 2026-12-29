@@ -168,11 +168,28 @@ service cloud.firestore {
     }
 
     /* ── DIBUJOS ─────────────────────────────────────────────────────
-       Sin cambios. El `get` abierto es a propósito y está bien pensado: el
-       ID tiene 20 caracteres aleatorios y solo lo conoce quien recibió el
-       enlace. Lo que no se puede es ENUMERAR la colección. */
+       CAMBIO (entrega 3): un dibujo marcado `privado` solo lo pueden abrir
+       quien lo mandó y quien lo recibió. Antes bastaba con tener el id, y
+       el id lo tiene cualquiera a quien el destinatario se lo pase.
+
+       Esto es lo que hace que «lo que mandas es para esa persona» sea
+       verdad y no una costumbre.
+
+       Lo PÚBLICO sigue siendo público, y eso también es a propósito: los
+       enlaces que creas tú a conciencia —Guardar → Copiar enlace, y el
+       botón de compartir dentro del replay— escriben una copia SIN la
+       marca, así que se abren desde cualquier sitio y sin cuenta. Es la
+       diferencia entre un mensaje y algo que publicaste.
+
+       Un dibujo de ANTES de este cambio no lleva el campo, así que
+       `get('privado', false)` da false y se sigue abriendo como siempre:
+       publicar esta regla no rompe ningún enlace que ya esté por ahí, y
+       volver atrás es cambiar esta línea por `if true`. */
     match /sketches/{sketchId} {
-      allow get: if true;
+      allow get: if resource.data.get('privado', false) != true
+                 || (request.auth != null
+                     && (request.auth.uid == resource.data.to
+                      || request.auth.uid == resource.data.from));
 
       allow list: if request.auth != null
                   && (resource.data.to == request.auth.uid

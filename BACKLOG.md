@@ -6,6 +6,76 @@
 
 ---
 
+## 📝 Anotado el 2026-12-29 — EL WIDGET EN LA PANTALLA DEL TELÉFONO
+
+Jose, recordándolo: **era su idea principal en el teléfono.** Un widget en
+la pantalla de inicio donde se vean los dibujos que te llegaron y se pueda
+dibujar ahí mismo; doble toque abre la app entera para mover cosas, cambiar
+de pincel o entrar en Ajustes.
+
+**No está olvidado y no es una tontería: es la mejor idea de producto que
+hay en esta lista.** Un dibujo que se ve sin abrir nada es exactamente lo
+que la app quiere ser.
+
+### Pero hoy no se puede hacer, y el motivo es importante
+
+SketchSend es una web. Los widgets de la pantalla de inicio **no existen
+para una web**, en ninguno de los dos sistemas:
+
+| | Qué hace falta |
+|---|---|
+| **iPhone / iPad** | WidgetKit, que es código Swift dentro de una app nativa publicada en la App Store. Una web guardada en la pantalla de inicio no puede tener widget, por mucho que sea una PWA |
+| **Android** | App Widgets, que es código Kotlin dentro de una app nativa. Igual |
+
+No es un permiso que falte ni una API nueva que esté por llegar: es que el
+widget lo dibuja el sistema operativo, no el navegador.
+
+### Lo que sí se puede hacer hoy, y es barato
+
+| | Qué |
+|---|---|
+| **Accesos directos** | `shortcuts` en el manifiesto: mantienes pulsado el icono y sale «Dibujar la de hoy» o «Ver la bandeja». Es un menú, no un widget, pero quita un toque y se nota |
+| **El número en el icono** | Ya está hecho |
+
+### Y lo que haría falta para el widget de verdad
+
+Una app nativa fina que envuelva la web (un WebView) **más** el widget
+escrito aparte en nativo, porque el widget no puede enseñar una web: tiene
+que pintar él. O sea, para el widget hay que escribir dos veces el dibujo —
+una en Canvas para la web y otra en nativo para el widget.
+
+Eso es un proyecto, no una tarea. Cuándo tiene sentido: cuando haya gente
+suficiente para que la App Store valga la pena. Antes, no.
+
+**Decisión pendiente de Jose.** Mientras tanto, los accesos directos.
+
+---
+
+## ✅ HECHO EL 2026-12-29 — Entrega 3: lo que mandas es para esa persona
+
+Hasta ahora `allow get: if true` sobre `sketches`: con el id bastaba. Y el
+id lo tiene el destinatario, así que se escapa solo — se pega en un chat,
+se queda en un historial, se comparte sin pensar. «Lo que mandas es para
+esa persona» era una costumbre, no una regla.
+
+| Qué | Cómo quedó |
+|---|---|
+| **Lo que envías a alguien** | Nace `privado: true`. Solo lo abren quien lo mandó y quien lo recibió |
+| **Lo público** | Sigue público, **a propósito**: Guardar → Copiar enlace, y el botón de compartir del replay, crean una copia SIN la marca. Un mensaje es privado; publicar es algo que haces tú |
+| **El dibujo de bienvenida** | También privado: es un saludo, no algo publicado |
+| **El botón 🔗 del replay** | Se apaga solo en un dibujo privado. `puedeCompartirse` ya estaba puesto desde el día 27 |
+| **El visor** | Pantalla propia: «este dibujo es privado», no «caducado» ni un error genérico. Decirlo no filtra nada —quien tiene el enlace ya sabe que había algo— y es la diferencia entre entender y no entender |
+| **Los dibujos de antes** | No llevan el campo, así que se siguen abriendo. Publicar la regla **no rompe ningún enlace** que ande por ahí, y volver atrás es cambiar una línea por `if true` |
+
+**No hay interruptor de «enviar privado», y es una decisión.** Lo normal es
+privado y lo público se hace a conciencia, en vez de pedirle a la gente que
+elija cada vez. Si lo quieres como interruptor, es media hora encima.
+
+`test-privacidad-dibujos.js` lo vigila: tiene la regla escrita en
+JavaScript, así que atrapa que alguien le dé la vuelta a la condición.
+
+---
+
 ## ✅ HECHO EL 2026-12-29 — S1 y S3: lo privado aparte, el @usuario único
 
 **S1 y S3 eran el mismo trabajo**, y por eso van juntos aunque en la lista
