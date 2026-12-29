@@ -182,6 +182,70 @@ exports.contarEnvio = onDocumentCreated('sketches/{sketchId}', async (event) => 
   }
 });
 
+/* ══════════════════════════════════════════════════════
+   «COMPARTIERON TU DIBUJO»
+   ────────────────────────────────────────────────────
+   Idea de Jose: «algún icono en el mensaje enviado para que el usuario
+   sepa qué pasó con su dibujo».
+
+   De las tres cosas que podrían contarse, esta es de las dos que se pueden
+   saber de verdad. Que lo vio, ya se sabía. Que lo compartió, se sabe
+   porque compartir escribe una copia pública y esa copia dice de qué
+   dibujo salió. Que lo DESCARGÓ no se puede saber —solo que pulsó un
+   botón, y además puede hacer una captura sin pulsar nada—, así que no se
+   cuenta: un aviso que insinúa una vigilancia que no existe es peor que no
+   tener ninguno.
+
+   Y no es una medalla, es consentimiento: si alguien coge el dibujo que le
+   mandaste y lo hace público, tienes que enterarte.
+══════════════════════════════════════════════════════ */
+exports.avisarCompartido = onDocumentCreated('sketches/{sketchId}', async (event) => {
+  const d = event.data && event.data.data();
+  if (!d || !d.copiaDe || d.to !== 'publico') return;
+
+  const db = getFirestore();
+
+  /* El dibujo original, para saber a quién avisar. Puede haber
+     desaparecido ya: compartir y responder —que lo borra— pasan seguidos. */
+  const orig = await db.collection('sketches').doc(String(d.copiaDe)).get().catch(() => null);
+  const autor = orig && orig.exists ? orig.data().from : null;
+
+  /* La marca en la bandeja de salida va SIEMPRE, tenga o no activado el
+     aviso quien lo dibujó: el icono es la parte que no interrumpe. */
+  await db.collection('enviados').doc(String(d.copiaDe))
+    .update({ compartido: true, compartidoAt: FieldValue.serverTimestamp() })
+    .catch(e => {
+      if (e.code !== 5 && !/NOT_FOUND|No document to update/i.test(e.message || '')) {
+        console.error('avisarCompartido/enviados:', e.message);
+      }
+    });
+
+  if (!autor || autor === d.from) return;   /* compartir lo tuyo no se avisa */
+
+  const priv = await privadoDe(db, autor);
+  /* Ausente = sí, como el aviso diario. Quien lo apague en Ajustes pone
+     false y aquí se le salta. */
+  if (priv.avisoCompartido === false || !priv.fcmToken) return;
+
+  const quienDoc = await db.collection('users').doc(d.from).get().catch(() => null);
+  try {
+    await getMessaging().send({
+      token: priv.fcmToken,
+      data: {
+        title: nombreDeVerdad(quienDoc) + ' compartió tu dibujo 🔗',
+        body: 'Ahora cualquiera con el enlace puede verlo',
+        tipo: 'compartido',
+        quien: nombreDeVerdad(quienDoc),
+        sketchId: String(d.copiaDe)
+      },
+      webpush: { fcmOptions: { link: 'https://sketch-send.com/app/' } }
+    });
+  } catch (e) {
+    if (e.code === 'messaging/registration-token-not-registered') await olvidarToken(db, autor);
+    console.error('FCM send error (compartido):', e.code, e.message);
+  }
+});
+
 exports.notifySketchViewed = onDocumentUpdated('sketches/{sketchId}', async (event) => {
   const antes = event.data.before.data();
   const ahora = event.data.after.data();

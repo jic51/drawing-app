@@ -6,6 +6,82 @@
 
 ---
 
+## 📝 Anotado el 2026-12-30 — EL LOGO: UN SOLO ARCOÍRIS, NO DOS
+
+Jose: «el logo aún no me gusta, la animación del arcoíris debe ser una sola
+para todos —nombre y lápiz— así como estaba antes de que cambiáramos el
+emoji del lápiz».
+
+**Y mirando el código, el motivo es más de fondo de lo que yo creía.** No
+es que la medida se desincronice: es que **hoy son dos animaciones
+distintas intentando parecer una**, y eso no se puede arreglar afinándolo.
+
+| | Cómo pinta su arcoíris |
+|---|---|
+| **El nombre** (`.ss-logo`) | `background-clip: text` con `@keyframes mover`, de `0%` a `200%`. En **porcentajes** de su propia caja |
+| **El lápiz** (`.ss-lapiz`) | `mask` + `@keyframes ssLapiz`, con `background-position-x` en **píxeles**, calculados midiendo el lápiz contra el logo |
+
+Son dos cajas, dos unidades y dos relojes. `sincronizar()` en `marca.js`
+mide y ajusta, pero cualquier cosa que cambie el ancho —la fuente Syne al
+terminar de cargar, un cambio de tamaño, otro idioma— los separa otra vez.
+Afinar la medida solo hace que tarde más en notarse.
+
+**Antes se veía bien porque solo había UNA animación:** el ✏️ era un
+carácter dentro del mismo texto, y los emoji se pintan con su propio color,
+así que no competía con nada.
+
+### Lo que lo arregla de verdad
+
+Que el nombre y el lápiz sean **una sola cosa pintada una sola vez**: un
+`<svg>` en línea con el texto y el trazo del lápiz dentro, y **un**
+`<linearGradient>` animado como relleno de los dos. Entonces no hay nada
+que sincronizar, porque no hay dos.
+
+Lo que cuesta: el texto en SVG no se puede seleccionar y hay que fijar la
+fuente (o convertir el nombre a trazos). Para un logo las dos cosas son
+aceptables.
+
+**Lo que NO haría:** seguir afinando `sincronizar()`. Ya va a los 300, 900,
+2000 y 3500 ms, y en `document.fonts.ready`. Si con eso todavía se ve, el
+problema no es cuándo se mide.
+
+**Pendiente de decidir contigo** si vale la pena antes que lo demás.
+
+---
+
+## ✅ HECHO EL 2026-12-30 — el candado al enviar, y «compartieron tu dibujo»
+
+Jose: «¿en qué momento hacemos el botón de enviar privado? ¿y los botones
+de copiar link dentro cuando se está viendo el dibujo?». Tenía razón en las
+dos, y la segunda era un fallo mío: el 🔗 del replay estaba hecho desde el
+día 27, pero la entrega 3 lo dejó **sin un solo caso en el que se viera**,
+porque todo pasó a ser privado. Construí un botón y tres días después le
+quité su única razón de existir.
+
+| Qué | Cómo quedó |
+|---|---|
+| **El candado**, junto a Enviar | 🔓 por defecto (**decisión de Jose**): quien lo recibe puede compartirlo. 🔒 lo cierra: el dibujo es solo para esa persona y el 🔗 no le sale |
+| **Se recuerda tu elección** | El valor por defecto de la app es abierto, pero si TÚ decidiste una vez que lo tuyo va cerrado, volver a preguntártelo en cada dibujo es hacerte repetir una decisión que ya tomaste |
+| **Enviados: tres estados** | `sin ver` → `✓ lo vio` → `🔗 lo compartió` |
+| **El aviso al móvil** | Cuando alguien saca un enlace público de tu dibujo. Con su interruptor en Ajustes |
+| **El icono va SIEMPRE** | Aunque apagues el aviso. Apagar una notificación es no querer que te interrumpan, no renunciar a saberlo |
+
+**Lo que NO se cuenta, y es a propósito: «lo descargó».** Solo se puede
+saber que pulsó un botón, no que exista un archivo — y puede hacer una
+captura sin pulsar nada. Decir «nadie lo descargó» sería mentir. Es el
+mismo problema que el «se ve dónde dudó» que Jose ya corrigió una vez: un
+aviso que insinúa una vigilancia que no existe es peor que no tener
+ninguno.
+
+**Y no es una medalla, es consentimiento.** Si alguien coge el dibujo que le
+mandaste y lo hace público, tienes que enterarte. Eso justifica el aviso
+mucho mejor que la curiosidad.
+
+De paso, los dos interruptores de Ajustes —el diario y este— pasaron a
+compartir código: eran las mismas cuarenta líneas con otro nombre de campo.
+
+---
+
 ## ✅ HECHO EL 2026-12-30 — S8, y la mitad de S9
 
 ### S8 — el contador de la landing
@@ -130,9 +206,11 @@ esa persona» era una costumbre, no una regla.
 | **El visor** | Pantalla propia: «este dibujo es privado», no «caducado» ni un error genérico. Decirlo no filtra nada —quien tiene el enlace ya sabe que había algo— y es la diferencia entre entender y no entender |
 | **Los dibujos de antes** | No llevan el campo, así que se siguen abriendo. Publicar la regla **no rompe ningún enlace** que ande por ahí, y volver atrás es cambiar una línea por `if true` |
 
-**No hay interruptor de «enviar privado», y es una decisión.** Lo normal es
-privado y lo público se hace a conciencia, en vez de pedirle a la gente que
-elija cada vez. Si lo quieres como interruptor, es media hora encima.
+**Corregido el 2026-12-30:** lo lancé sin interruptor y eso dejó el botón
+🔗 del replay sin un solo caso en el que se viera —todo era privado, así
+que `puedeCompartirse` siempre decía que no—. Construí el botón el día 27 y
+le quité su único caso de uso tres días después. El candado es lo que lo
+devuelve a la vida. Ver abajo.
 
 `test-privacidad-dibujos.js` lo vigila: tiene la regla escrita en
 JavaScript, así que atrapa que alguien le dé la vuelta a la condición.

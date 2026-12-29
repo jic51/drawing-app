@@ -7,8 +7,10 @@
  *
  * Lo que cambia, y lo que NO:
  *
- *   · Lo que envías a una persona nace `privado: true`. Solo lo abren
- *     quien lo mandó y quien lo recibió.
+ *   · Lo decide el candado que hay junto a Enviar. Cerrado, solo lo abren
+ *     quien lo mandó y quien lo recibió, y a quien lo recibe no le sale el
+ *     botón del enlace. Abierto, que es lo normal, puede compartirlo — y a
+ *     quien lo dibujó le llega el aviso de que lo hizo.
  *   · Lo PÚBLICO sigue siendo público, y a propósito: los enlaces que
  *     creas tú —Guardar → Copiar enlace, y compartir dentro del replay—
  *     escriben una copia SIN la marca. Un mensaje es privado; publicar es
@@ -62,8 +64,8 @@ function puedeAbrir(doc, uid) {
   chk(puedeAbrir(viejo, 'u-otro'), 'un dibujo de ANTES se sigue abriendo: no se rompe ningún enlace');
 
   /* ── 3. El código escribe la marca donde toca ────────────────────── */
-  chk(/privado: true,\s*\n\s*viewed: false,/.test(APP),
-      'lo que envías a una persona nace privado');
+  chk(/privado: enviarPrivado,\s*\n\s*viewed: false,/.test(APP),
+      'lo que envías lleva siempre el campo, con lo que diga el candado');
   chk(/privado: d\.privado === true,/.test(APP),
       'y la bandeja se lo lleva, o el botón de compartir no se apagaría');
   chk(/privado: true,\s*\n\s*createdAt: FieldValue\.serverTimestamp\(\)/.test(FUNCS),
@@ -105,6 +107,44 @@ function puedeAbrir(doc, uid) {
   });
   chk(textos.es && textos.en && textos.es !== textos.en,
       'con su texto en los dos idiomas', textos);
+
+  /* ── 5. El candado al enviar, y los tres estados de Enviados ────── */
+  const candado = await p.evaluate(() => {
+    const b = document.getElementById('privado-btn');
+    const antes = { texto: b.textContent, pulsado: b.getAttribute('aria-pressed'), valor: enviarPrivado };
+    b.click();
+    const despues = { texto: b.textContent, pulsado: b.getAttribute('aria-pressed'), valor: enviarPrivado };
+    b.click();   /* y lo dejamos como estaba */
+    return { antes, despues, recordado: localStorage.getItem('ss_enviar_privado_v1') };
+  });
+  chk(candado.antes.valor === false && candado.antes.texto === '🔓',
+      'por defecto el dibujo se puede compartir, como pidió Jose', candado);
+  chk(candado.despues.valor === true && candado.despues.texto === '🔒',
+      'y el candado lo cierra', candado);
+  chk(candado.despues.pulsado === 'true',
+      'con su estado para quien no ve el emoji', candado);
+  chk(candado.recordado !== null,
+      'y tu elección se recuerda: no se pregunta en cada dibujo', candado);
+
+  chk(/privado: enviarPrivado,/.test(APP),
+      'lo que se envía usa el candado, no un valor fijo');
+  chk(/copiaDe: copiaDe \|\| null,/.test(APP),
+      'la copia pública dice de qué dibujo salió');
+  chk(/m\.compartido \? '🔗 ' \+ t\('outbox_compartido'\)/.test(APP),
+      'y Enviados tiene tres estados: sin ver, visto, lo compartió');
+
+  chk(/exports\.avisarCompartido = onDocumentCreated/.test(FUNCS),
+      'el servidor marca y avisa cuando alguien comparte tu dibujo');
+  const avisar = FUNCS.slice(FUNCS.indexOf('exports.avisarCompartido'),
+                             FUNCS.indexOf('exports.notifySketchViewed'));
+  chk(/if \(!autor \|\| autor === d\.from\) return;/.test(avisar),
+      'compartir lo tuyo no se avisa a ti mismo');
+  chk(/priv\.avisoCompartido === false/.test(avisar),
+      'y respeta el interruptor de Ajustes');
+  chk(avisar.indexOf("collection('enviados')") < avisar.indexOf('avisoCompartido === false'),
+      'el icono se marca ANTES de mirar el interruptor: apagar el aviso no te deja sin saberlo');
+  chk(!/descarg/i.test(avisar),
+      'y no se inventa un «lo descargó», que no se puede saber');
 
   const propios = erroresDeLaApp(errs);
   if (propios.length) chk(false, 'sin errores de la app', propios);

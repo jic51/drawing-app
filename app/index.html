@@ -606,6 +606,17 @@
     }
 
     /* Botones flotantes undo/redo dentro del canvas */
+    /* El candado: abierto, quien lo recibe puede compartirlo; cerrado, el
+       dibujo es solo para esa persona y el botón del enlace no le sale. */
+    .candado {
+      flex:none; width:32px; height:32px; border-radius:50%; font-size:.9rem;
+      border:1px solid var(--border); background:var(--surface2); color:var(--text);
+      cursor:pointer; transition:border-color .15s, background .15s;
+      display:flex; align-items:center; justify-content:center;
+    }
+    .candado[aria-pressed="true"] { border-color:var(--accent); background:var(--glow); }
+    .candado:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
     .fbtns {
       position:absolute; top:30px; left:30px; display:flex; gap:7px; z-index:10;
       opacity:0; pointer-events:none; transition:opacity 0.25s;
@@ -1852,6 +1863,7 @@
         <div class="strip-hdr">
           <button class="strip-back" id="strip-back" style="display:none;" title="Cancelar respuesta">←</button>
           <span class="clabel" id="strip-label">Enviar a <span id="sel-count" style="color:var(--accent2)"></span></span>
+          <button class="candado" id="privado-btn" aria-pressed="false">🔓</button>
           <button class="sbtn" id="enviar-btn" disabled>Enviar ✉️</button>
         </div>
         <div class="carousel" id="carousel"></div>
@@ -2132,6 +2144,17 @@
           <span style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.3s;box-shadow:0 1px 3px rgba(0,0,0,0.3);" id="toggle-diario-knob"></span>
         </label>
       </div>
+      <div class="settings-row fila-caja" id="compartido-toggle-row" style="cursor:pointer;">
+        <div style="background:transparent;">
+          <div class="settings-row-label" id="lbl-aviso-comp">Tell me if someone shares my drawing</div>
+          <div class="settings-row-sub" id="lbl-aviso-comp-sub">Only when they make a public link out of it</div>
+        </div>
+        <label style="position:relative;width:44px;height:24px;flex-shrink:0;pointer-events:none;">
+          <input type="checkbox" id="toggle-compartido" checked style="display:none;">
+          <span style="position:absolute;inset:0;border-radius:12px;background:var(--border);transition:.3s;"></span>
+          <span style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.3s;box-shadow:0 1px 3px rgba(0,0,0,0.3);" id="toggle-compartido-knob"></span>
+        </label>
+      </div>
       <div class="settings-row" id="review-row" style="cursor:pointer;">
         <div>
           <span class="settings-row-label enlace-accion" id="lbl-review" role="link" tabindex="0">Leave a review</span>
@@ -2375,6 +2398,14 @@ const I18N = {
     inv_entrar: 'Entrar',
     inv_por_enlace: 'Crea una cuenta para tener tu enlace',
     save_enlace: '🔗 Copiar enlace',
+    priv_on: '🔒 Privado — solo para quien lo reciba',
+    priv_off: '🔓 Quien lo reciba podrá compartirlo',
+    priv_tit_on: 'Privado: no se podrá compartir',
+    priv_tit_off: 'Se podrá compartir. Toca para hacerlo privado',
+    outbox_compartido: 'Lo compartió',
+    aviso_compartido: '{quien} compartió tu dibujo',
+    lbl_aviso_comp: 'Avisarme si comparten mi dibujo',
+    lbl_aviso_comp_sub: 'Solo cuando saquen un enlace público de él',
     visor_privado: 'Este dibujo es privado. Solo lo pueden ver quien lo envió y quien lo recibió.',
     replay_pista: 'Toca el dibujo para responder',
     replay_compartir: 'Compartir este dibujo',
@@ -2619,6 +2650,14 @@ const I18N = {
     inv_entrar: 'Sign in',
     inv_por_enlace: 'Create an account to get your link',
     save_enlace: '🔗 Copy link',
+    priv_on: '🔒 Private — only for whoever gets it',
+    priv_off: '🔓 Whoever gets it can share it',
+    priv_tit_on: 'Private: it cannot be shared',
+    priv_tit_off: 'Can be shared. Tap to make it private',
+    outbox_compartido: 'They shared it',
+    aviso_compartido: '{quien} shared your drawing',
+    lbl_aviso_comp: 'Tell me if someone shares my drawing',
+    lbl_aviso_comp_sub: 'Only when they make a public link out of it',
     visor_privado: 'This drawing is private. Only the person who sent it and the person who got it can see it.',
     replay_pista: 'Tap the drawing to reply',
     replay_compartir: 'Share this drawing',
@@ -2913,10 +2952,14 @@ function applyLang() {
   set('lbl-bienvenida', 'bienv_titulo');
   set('lbl-diario', 'diario_lbl');
   set('lbl-diario-sub', 'diario_sub');
+  set('lbl-aviso-comp', 'lbl_aviso_comp');
+  set('lbl-aviso-comp-sub', 'lbl_aviso_comp_sub');
   /* También el botón: si solo se traduce al abrir Ajustes, se queda en
      castellano con la app en inglés hasta que alguien lo abre. Lo cazó
      `test-idioma-mezclado`. */
   set('guardar-bienvenida', 'bienv_guardar');
+  /* El candado no lleva texto, pero su ayuda emergente sí. */
+  if (typeof pintarCandado === 'function') pintarCandado();
   set('lbl-app-section', 'app_section');
   set('lbl-change-name', 'change_name');
   set('lbl-change-name-sub', 'change_name_sub');
@@ -6676,18 +6719,13 @@ async function enviarSketchFirestore(toUid) {
          ver `caducaDe`. */
       expiresAt: caduca,
       duraMs: DURA_MS,
-      /* ENTREGA 3 — LO QUE MANDAS A ALGUIEN ES PARA ESA PERSONA.
+      /* ENTREGA 3 — LO DECIDE EL CANDADO DEL BOTÓN DE ENVIAR.
 
-         Sin esto, cualquiera con el id podía abrir el dibujo: bastaba con
-         que al destinatario se le escapara la URL. Ahora solo lo abren él
-         y tú.
-
-         No hay interruptor a propósito. Lo público no desaparece, se
-         vuelve una decisión: Guardar → Copiar enlace, o el botón de
-         compartir dentro del replay, crean una COPIA sin esta marca que sí
-         se abre desde cualquier sitio. Un mensaje es privado; publicar es
-         algo que haces tú. */
-      privado: true,
+         Cerrado, el dibujo solo lo abren quien lo mandó y quien lo
+         recibió, y a quien lo recibe no le sale el botón del enlace.
+         Abierto, que es lo normal, puede compartirlo si quiere — y a ti te
+         llega el aviso de que lo hizo. */
+      privado: enviarPrivado,
       viewed: false,
       /* Número de semana del reto, no su texto: el texto cambia con el
          idioma de quien lo envía y así no se podría agrupar. Las reglas de
@@ -6934,6 +6972,7 @@ function vigilarEnviados() {
           miniatura: x.miniatura || null,
           trazos: x.trazos || 0,
           viewed: !!x.viewed,
+          compartido: !!x.compartido,
           createdAt: x.createdAt?.toMillis?.() || ahora,
           expiresAt: x.expiresAt?.toMillis?.() || (ahora + DURA_MS)
         };
@@ -6989,10 +7028,14 @@ function pintarEnviados() {
     para.textContent = etiquetaDe({ username: m.paraNombre, nombre: m.paraNombre });
     it.appendChild(para);
 
-    /* Lo que de verdad quiere saber quien envió: ¿lo vieron? */
+    /* Lo que de verdad quiere saber quien envió, y en este orden: si lo
+       vieron, y si además lo compartieron. Compartir es lo último que
+       puede pasarle a un dibujo, así que gana cuando pasan las dos. */
     const est = document.createElement('div');
-    est.className = 'outbox-estado' + (m.viewed ? ' visto' : '');
-    est.textContent = m.viewed ? '✓ ' + t('outbox_visto') : t('outbox_sin_ver');
+    est.className = 'outbox-estado' + (m.viewed || m.compartido ? ' visto' : '');
+    est.textContent = m.compartido ? '🔗 ' + t('outbox_compartido')
+                    : m.viewed     ? '✓ '  + t('outbox_visto')
+                                   : t('outbox_sin_ver');
     it.appendChild(est);
 
     grid.appendChild(it);
@@ -7228,7 +7271,7 @@ async function compartirDibujoRecibido(msg, btn) {
   btn.disabled = true;
   toast('⏳ ' + t('enlace_creando'));
   try {
-    const id = await crearEnlacePublico(saneaTrazos(msg.strokes), msg.sender || 'Alguien');
+    const id = await crearEnlacePublico(saneaTrazos(msg.strokes), msg.sender || 'Alguien', msg.id);
     _enlacesDeRecibidos.set(msg.id, id);
     await compartirEnlace(t('enlace_titulo'), getBaseUrl() + '?view=' + id);
     toast('🔗 ' + t('enlace_listo'));
@@ -7665,6 +7708,44 @@ function dibujarFirma(targetCtx, w, h, animated, quien) {
 const DESTINO_PUBLICO = 'publico';
 let _enlacePublico = null;      /* { id, firma } */
 
+/* ══════════════════════════════════════════════════════
+   EL CANDADO: ¿PUEDE COMPARTIRLO QUIEN LO RECIBA?
+   ────────────────────────────────────────────────────
+   Abierto (por defecto, decisión de Jose): quien lo recibe ve el botón del
+   enlace dentro del replay y puede sacar una copia pública.
+   Cerrado: el dibujo es solo para esa persona y ese botón no le sale.
+
+   Se recuerda tu última elección. No es lo mismo que el valor por defecto
+   de la app: lo normal es abierto, pero si TÚ has decidido una vez que lo
+   tuyo va cerrado, volver a pedírtelo en cada dibujo es hacerte repetir
+   una decisión que ya tomaste.
+══════════════════════════════════════════════════════ */
+const CLAVE_PRIVADO = 'ss_enviar_privado_v1';
+/* `var` y no `let` a propósito: `applyLang` repinta el candado para que su
+   texto siga al idioma, y está antes que esta línea en el archivo. Con
+   `let` sería zona muerta temporal. Ya nos pasó con `_capVideo`. */
+var enviarPrivado = ls.get(CLAVE_PRIVADO) === 'true';
+
+function pintarCandado() {
+  const b = document.getElementById('privado-btn');
+  if (!b) return;
+  b.textContent = enviarPrivado ? '🔒' : '🔓';
+  b.setAttribute('aria-pressed', enviarPrivado ? 'true' : 'false');
+  b.title = t(enviarPrivado ? 'priv_tit_on' : 'priv_tit_off');
+}
+
+(function engancharCandado() {
+  const b = document.getElementById('privado-btn');
+  if (!b) return;
+  b.addEventListener('click', () => {
+    enviarPrivado = !enviarPrivado;
+    ls.set(CLAVE_PRIVADO, enviarPrivado ? 'true' : 'false');
+    pintarCandado();
+    toast(t(enviarPrivado ? 'priv_on' : 'priv_off'));
+  });
+  pintarCandado();
+})();
+
 /* Una firma barata del dibujo: si cambia, hace falta otro enlace. */
 function firmaDelDibujo() {
   const segs = trazos.filter(x => x.tipo === 'seg');
@@ -7684,12 +7765,16 @@ function firmaDelDibujo() {
    el de quien DIBUJÓ. Al compartir el dibujo de otro, el crédito es suyo.
 
    Devuelve el id del documento. */
-async function crearEnlacePublico(trazosDibujo, nombreAutor) {
+async function crearEnlacePublico(trazosDibujo, nombreAutor, copiaDe) {
   const ref = await db.collection('sketches').add({
     from: auth.currentUser.uid,
     fromName: nombreAutor,
     to: DESTINO_PUBLICO,
     toName: null,
+    /* De qué dibujo salió esta copia, cuando sale de uno recibido. Es lo
+       que permite avisar a quien lo dibujó de que lo compartieron. En tu
+       propio enlace va vacío: no hay a quién avisar, el dibujo es tuyo. */
+    copiaDe: copiaDe || null,
     strokes: trazosDibujo,
     createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     expiresAt: new Date(Date.now() + DURA_MS),
@@ -9322,7 +9407,8 @@ function abrirSettings() {
   if (modoInvitado) { pedirCuenta('inv_por_perfil'); return; }
   pintarBloqueados();
   pintarCajaBienvenida();
-  cargarDiario();
+  ajusteDiario.cargar();
+  ajusteCompartido.cargar();
   /* Actualizar datos del perfil */
   document.getElementById('settings-avatar').src = genAvatar(usuario || '?');
   /* Cuentas creadas antes de que el @usuario fuera obligatorio pueden no
@@ -10140,53 +10226,68 @@ document.getElementById('replay-toggle-row').addEventListener('click', () => { r
    Ausente = encendido. Las cuentas de antes de que esto existiera no
    tienen el campo, y poner por defecto «apagado» las dejaría a todas sin
    aviso sin que nadie lo hubiera pedido. */
-const diarioToggle = document.getElementById('toggle-diario');
-const diarioKnob = document.getElementById('toggle-diario-knob');
-let _diarioOn = true;
+/* UN INTERRUPTOR DE AJUSTES, EN UN SOLO SITIO.
 
-function syncDiarioToggle() {
-  if (!diarioToggle || !diarioKnob) return;
-  diarioToggle.checked = _diarioOn;
-  diarioKnob.style.transform = _diarioOn ? 'translateX(20px)' : 'none';
-  const barrita = diarioKnob.previousElementSibling;
-  if (barrita) barrita.style.background = _diarioOn ? 'var(--accent)' : 'var(--border)';
-}
+   Los dos avisos —el diario y el de «compartieron tu dibujo»— se
+   encienden, se apagan, se guardan y se deshacen exactamente igual. Eran
+   las mismas cuarenta líneas con otro nombre de campo, que es justo el
+   tipo de copia que acaba diciendo cosas distintas.
 
-async function cargarDiario() {
-  const { db, auth, listo } = contextoFirebase();
-  if (!listo || !auth?.currentUser) return;
-  try {
-    const d = await datosPrivados(auth.currentUser.uid);
-    _diarioOn = d.avisoDiario !== false;
-  } catch (e) { daIgual('cargarDiario')(e); }
-  syncDiarioToggle();
-}
+   AUSENTE = ENCENDIDO. Las cuentas de antes de que un aviso existiera no
+   tienen el campo, y poner «apagado» por defecto las dejaría a todas sin
+   él sin que nadie lo hubiera pedido. */
+function interruptorAjuste({ id, campo, contexto }) {
+  const input = document.getElementById('toggle-' + id);
+  const knob  = document.getElementById('toggle-' + id + '-knob');
+  const fila  = document.getElementById(id + '-toggle-row');
+  let on = true;
 
-if (diarioToggle) {
-  diarioToggle.addEventListener('change', async () => {
-    _diarioOn = diarioToggle.checked;
-    syncDiarioToggle();
-    const { db, auth, listo } = contextoFirebase();
+  function pintar() {
+    if (!input || !knob) return;
+    input.checked = on;
+    knob.style.transform = on ? 'translateX(20px)' : 'none';
+    const barrita = knob.previousElementSibling;
+    if (barrita) barrita.style.background = on ? 'var(--accent)' : 'var(--border)';
+  }
+
+  async function cargar() {
+    const { auth, listo } = contextoFirebase();
     if (!listo || !auth?.currentUser) return;
     try {
-      /* La preferencia viaja con el token, en el privado: el aviso diario
-         los lee juntos de una sola consulta. */
-      await guardarPrivado(auth.currentUser.uid, { avisoDiario: _diarioOn });
-    } catch (e) {
-      fallo('avisoDiario', e);
-      /* Si no se pudo guardar, el interruptor vuelve a donde estaba: que
-         se quede encendido en pantalla y apagado en el servidor sería
-         mentir sobre lo que va a pasar mañana. */
-      _diarioOn = !_diarioOn;
-      syncDiarioToggle();
-    }
+      const d = await datosPrivados(auth.currentUser.uid);
+      on = d[campo] !== false;
+    } catch (e) { daIgual(contexto)(e); }
+    pintar();
+  }
+
+  if (input) {
+    input.addEventListener('change', async () => {
+      on = input.checked;
+      pintar();
+      const { auth, listo } = contextoFirebase();
+      if (!listo || !auth?.currentUser) return;
+      try {
+        await guardarPrivado(auth.currentUser.uid, { [campo]: on });
+      } catch (e) {
+        fallo(contexto, e);
+        /* Si no se pudo guardar, el interruptor vuelve a donde estaba: que
+           se quede encendido en pantalla y apagado en el servidor sería
+           mentir sobre lo que va a pasar. */
+        on = !on;
+        pintar();
+      }
+    });
+  }
+  if (fila && input) fila.addEventListener('click', () => {
+    input.checked = !input.checked;
+    input.dispatchEvent(new Event('change'));
   });
-  document.getElementById('diario-toggle-row').addEventListener('click', () => {
-    diarioToggle.checked = !diarioToggle.checked;
-    diarioToggle.dispatchEvent(new Event('change'));
-  });
+  pintar();
+  return { cargar };
 }
-syncDiarioToggle();
+
+const ajusteDiario     = interruptorAjuste({ id: 'diario',     campo: 'avisoDiario',     contexto: 'avisoDiario' });
+const ajusteCompartido = interruptorAjuste({ id: 'compartido', campo: 'avisoCompartido', contexto: 'avisoCompartido' });
 
 settingsLogout.addEventListener('click', () => {
   cerrarSettings();
