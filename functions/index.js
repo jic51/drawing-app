@@ -10,6 +10,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
+const { getAuth } = require('firebase-admin/auth');
 
 initializeApp();
 
@@ -43,6 +44,43 @@ async function contarPendientes(db, uid) {
 
    `users/{uid}` solo lo puede escribir su dueño, así que de ahí sí se puede
    uno fiar. En UN solo sitio porque lo usan los dos avisos. */
+/* LO PRIVADO VIVE APARTE: `users/{uid}/privado/datos`.
+
+   El correo, el token de avisos y la lista de bloqueados salieron del
+   documento público, que lo podía leer cualquiera con cuenta. El servidor
+   va con permisos de administrador, así que puede leer los dos sitios; lee
+   el privado y cae al de siempre mientras queden cuentas sin mudar. */
+async function privadoDe(db, uid) {
+  if (!uid) return {};
+  try {
+    const p = await db.collection('users').doc(uid).collection('privado').doc('datos').get();
+    if (p.exists) return p.data() || {};
+  } catch (e) { console.warn('privadoDe:', e.message); }
+  try {
+    const d = await db.collection('users').doc(uid).get();
+    return d.exists ? (d.data() || {}) : {};
+  } catch (e) { return {}; }
+}
+
+/* Apagar un token que ya no vale, donde quiera que esté. */
+async function olvidarToken(db, uid) {
+  const ref = db.collection('users').doc(uid).collection('privado').doc('datos');
+  await ref.set({ fcmToken: null }, { merge: true }).catch(() => {});
+  await db.collection('users').doc(uid).update({ fcmToken: null }).catch(() => {});
+}
+
+/* El uid que hay detrás de un @usuario, por la colección de apodos. */
+async function uidDeApodo(db, clave) {
+  try {
+    const d = await db.collection('apodos').doc(String(clave)).get();
+    if (d.exists && d.data().uid) return d.data().uid;
+  } catch (e) { /* cae a la consulta de siempre */ }
+  try {
+    const snap = await db.collection('users').where('username', '==', clave).limit(1).get();
+    return snap.empty ? null : snap.docs[0].id;
+  } catch (e) { return null; }
+}
+
 function nombreDeVerdad(doc) {
   if (!doc || !doc.exists) return 'Alguien';
   const d = doc.data() || {};
@@ -55,13 +93,14 @@ exports.sendSketchNotification = onDocumentCreated('sketches/{sketchId}', async 
   if (!to) return;
 
   const db = getFirestore();
-  const [userDoc, autorDoc] = await Promise.all([
+  const [userDoc, autorDoc, priv] = await Promise.all([
     db.collection('users').doc(to).get(),
     from ? db.collection('users').doc(from).get() : Promise.resolve(null),
+    privadoDe(db, to),
   ]);
   if (!userDoc.exists) return;
 
-  const { fcmToken } = userDoc.data();
+  const { fcmToken } = priv;
   if (!fcmToken) return;
 
   const fromName = nombreDeVerdad(autorDoc);
@@ -96,7 +135,7 @@ exports.sendSketchNotification = onDocumentCreated('sketches/{sketchId}', async 
     await getMessaging().send(message);
   } catch (e) {
     if (e.code === 'messaging/registration-token-not-registered') {
-      await db.collection('users').doc(to).update({ fcmToken: null });
+      await olvidarToken(db, to);
     }
     console.error('FCM send error:', e.code, e.message);
   }
@@ -137,13 +176,14 @@ exports.notifySketchViewed = onDocumentUpdated('sketches/{sketchId}', async (eve
      de abajo, quien no tiene notificaciones no vería nunca el «lo vio». */
   await marcarEnviadoVisto(db, event.params.sketchId);
 
-  const [autorDoc, quienDoc] = await Promise.all([
+  const [autorDoc, quienDoc, priv] = await Promise.all([
     db.collection('users').doc(autor).get(),
     destinatario ? db.collection('users').doc(destinatario).get() : Promise.resolve(null),
+    privadoDe(db, autor),
   ]);
   if (!autorDoc.exists) return;
 
-  const { fcmToken } = autorDoc.data();
+  const { fcmToken } = priv;
   if (!fcmToken) return;
 
   const quien = nombreDeVerdad(quienDoc);
@@ -164,7 +204,7 @@ exports.notifySketchViewed = onDocumentUpdated('sketches/{sketchId}', async (eve
     });
   } catch (e) {
     if (e.code === 'messaging/registration-token-not-registered') {
-      await db.collection('users').doc(autor).update({ fcmToken: null });
+      await olvidarToken(db, autor);
     }
     console.error('FCM send error (visto):', e.code, e.message);
   }
@@ -211,11 +251,8 @@ exports.emparejarConCreador = onDocumentCreated('users/{uid}', async (event) => 
 
   const db = getFirestore();
   try {
-    const snap = await db.collection('users')
-      .where('username', '==', USUARIO_CREADOR).limit(1).get();
-    if (snap.empty) return;
-    const creador = snap.docs[0].id;
-    if (creador === nuevo) return;
+    const creador = await uidDeApodo(db, USUARIO_CREADOR);
+    if (!creador || creador === nuevo) return;
 
     /* Que no se duplique si por lo que sea ya existe. */
     const ya = await db.collection('friendships')
@@ -231,7 +268,8 @@ exports.emparejarConCreador = onDocumentCreated('users/{uid}', async (event) => 
       acceptedAt: FieldValue.serverTimestamp(),
     });
 
-    await mandarBienvenida(db, creador, nuevo, snap.docs[0].data());
+    const docCreador = await db.collection('users').doc(creador).get();
+    await mandarBienvenida(db, creador, nuevo, docCreador.exists ? docCreador.data() : null);
   } catch (e) {
     console.error('emparejarConCreador:', e.message);
   }
@@ -357,23 +395,41 @@ exports.avisoDiario = onSchedule(
     /* Solo quien tiene token: sin él no hay a dónde mandarlo. No se puede
        filtrar por `avisoDiario` en la consulta porque el campo no existe
        en las cuentas de antes, y un `where` las dejaría todas fuera. */
-    const snap = await db.collection('users').where('fcmToken', '!=', null).get();
+    /* El token y la preferencia viven juntos en `users/{uid}/privado/datos`,
+       así que se piden de una vez con una consulta de grupo de colección:
+       recorre todos los `privado` sin recorrer `users`.
 
-    const tokens = [];
-    snap.forEach(d => {
-      const u = d.data();
-      if (u.avisoDiario === false) return;      /* lo apagó a propósito */
-      if (typeof u.fcmToken === 'string' && u.fcmToken.length > 20) tokens.push(u.fcmToken);
-    });
+       Y se siguen mirando los documentos públicos mientras queden cuentas
+       sin mudar. El `Set` evita mandarle dos veces a quien esté en los dos
+       sitios. */
+    const tokens = new Set();
+    const recoger = u => {
+      if (!u || u.avisoDiario === false) return;   /* lo apagó a propósito */
+      if (typeof u.fcmToken === 'string' && u.fcmToken.length > 20) tokens.add(u.fcmToken);
+    };
 
-    if (!tokens.length) { console.log('avisoDiario: nadie a quien avisar'); return; }
+    try {
+      const priv = await db.collectionGroup('privado').where('fcmToken', '!=', null).get();
+      priv.forEach(d => recoger(d.data()));
+    } catch (e) {
+      console.error('avisoDiario/privado:', e.message);
+    }
+    try {
+      const snap = await db.collection('users').where('fcmToken', '!=', null).get();
+      snap.forEach(d => recoger(d.data()));
+    } catch (e) {
+      console.error('avisoDiario/viejo:', e.message);
+    }
+
+    if (!tokens.size) { console.log('avisoDiario: nadie a quien avisar'); return; }
 
     /* `sendEachForMulticast` admite 500 por tanda. Con 17 usuarios sobra,
        pero el día que no sobre no quiero que falle en silencio. */
     const TANDA = 500;
+    const lista = [...tokens];
     let enviados = 0, fallidos = 0;
-    for (let i = 0; i < tokens.length; i += TANDA) {
-      const lote = tokens.slice(i, i + TANDA);
+    for (let i = 0; i < lista.length; i += TANDA) {
+      const lote = lista.slice(i, i + TANDA);
       try {
         const r = await getMessaging().sendEachForMulticast({
           tokens: lote,
@@ -598,7 +654,23 @@ exports.correoBienvenida = onDocumentCreated(
 
     const datos = event.data && event.data.data();
     if (!datos) return;
-    const correo = String(datos.email || '').trim();
+
+    /* EL CORREO SE PIDE A AUTHENTICATION, NO AL DOCUMENTO.
+
+       Antes venía en `users/{uid}`, de donde acaba de salir: ahí lo podía
+       leer cualquiera con cuenta. Pedirlo al privado no sirve aquí, porque
+       esta función salta al CREARSE el documento público y el privado
+       puede escribirse un instante después: habría una carrera que a veces
+       se perdería, y perderla significa no mandar el correo.
+
+       Authentication ya lo tiene y es la fuente de verdad. */
+    let correo = '';
+    try {
+      const cuenta = await getAuth().getUser(event.params.uid);
+      correo = String(cuenta.email || '').trim();
+    } catch (e) {
+      console.error('correoBienvenida/auth:', e.message);
+    }
     if (!correo || correo.indexOf('@') < 1) {
       console.log('correoBienvenida: la cuenta no tiene correo');
       return;

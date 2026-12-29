@@ -3344,7 +3344,9 @@ async function refrescarTokenPush() {
       serviceWorkerRegistration: reg
     });
     if (!token) return false;
-    await db.collection('users').doc(auth.currentUser.uid).update({
+    /* El token va al privado: con él se le pueden mandar avisos a alguien,
+       así que no es algo que deba poder leer cualquiera con cuenta. */
+    await guardarPrivado(auth.currentUser.uid, {
       fcmToken: token,
       fcmUpdatedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
@@ -3549,16 +3551,100 @@ function normalizarUsername(v) {
   return String(v || '').trim().toLowerCase().replace(/^@/, '');
 }
 
+/* ══════════════════════════════════════════════════════
+   LO PRIVADO, APARTE. Y LOS APODOS, EN SU PROPIA COLECCIÓN.
+   ────────────────────────────────────────────────────
+   Hasta ahora `users/{uid}` lo podía LEER cualquiera con cuenta, y dentro
+   iban el correo, el token de avisos y tu lista de bloqueados. O sea que
+   crear una cuenta y bajarse los correos de todo el mundo era una consulta.
+
+   No se podía cerrar sin más, porque la app necesita leer `users` de gente
+   que todavía NO es amiga tuya: es como se busca a alguien por su @usuario
+   o por su código. Esa búsqueda es justo lo que obligaba a dejar la puerta
+   abierta.
+
+   Así que se parte en tres:
+
+     `users/{uid}`                  lo que se puede enseñar: @usuario,
+                                    nombre, foto, última conexión.
+     `users/{uid}/privado/datos`    correo, token de avisos, bloqueados,
+                                    preferencia de aviso diario. Solo tú.
+     `apodos/{clave}`               la clave → tu uid, y nada más.
+
+   `apodos` resuelve DOS cosas de un golpe. Buscar a alguien ya no exige
+   poder leer a todo el mundo (S1), y el @usuario pasa a ser único de
+   verdad, porque lo garantiza Firestore y no una comprobación del
+   navegador que cualquiera se salta por la API (S3).
+
+   La clave es el @usuario en minúsculas o el código en MAYÚSCULAS. No
+   pueden chocar: Firestore distingue mayúsculas en los nombres de
+   documento.
+
+   TODAS las lecturas caen al documento de siempre si el privado aún no
+   existe. Así la app funciona igual antes y después de la mudanza, y el
+   día que se publiquen las reglas nuevas ya no hay nada que mover.
+══════════════════════════════════════════════════════ */
+function refPrivado(uid) {
+  return db.collection('users').doc(uid).collection('privado').doc('datos');
+}
+
+async function datosPrivados(uid) {
+  try {
+    const p = await refPrivado(uid).get();
+    if (p.exists) return p.data() || {};
+  } catch (_) { /* sin permiso o sin red: se prueba abajo */ }
+  try {
+    const d = await db.collection('users').doc(uid).get();
+    return d.exists ? (d.data() || {}) : {};
+  } catch (_) { return {}; }
+}
+
+/* Guardar en el privado. `set` con merge y no `update` porque el documento
+   puede no existir todavía: con `update` fallaría y se perdería el dato. */
+function guardarPrivado(uid, campos) {
+  return refPrivado(uid).set(campos, { merge: true });
+}
+
+async function uidDeApodo(clave) {
+  const k = String(clave || '').trim();
+  if (!k) return null;
+  try {
+    const d = await db.collection('apodos').doc(k).get();
+    if (d.exists && d.data().uid) return d.data().uid;
+  } catch (_) { /* cae a la búsqueda de siempre */ }
+  return null;
+}
+
+/* Mientras queden cuentas sin apodo, hay que poder encontrarlas como
+   antes. Esta es la única consulta que todavía recorre `users`, y
+   desaparece en cuanto la mudanza termine. */
+async function uidPorConsultaVieja(campo, valor) {
+  try {
+    const snap = await db.collection('users').where(campo, '==', valor).limit(1).get();
+    return snap.empty ? null : snap.docs[0].id;
+  } catch (_) { return null; }
+}
+
+/* Quien sea que esté detrás de un @usuario o de un código. */
+async function buscarUid(entrada) {
+  const limpio = String(entrada || '').trim().replace(/^@/, '');
+  if (!limpio) return null;
+  const codigo = limpio.toUpperCase(), nombre = limpio.toLowerCase();
+  return (await uidDeApodo(codigo))
+      || (await uidDeApodo(nombre))
+      || (await uidPorConsultaVieja('shortCode', codigo))
+      || (await uidPorConsultaVieja('username', nombre));
+}
+
 /* Devuelve 'libre' | 'tomado' | 'formato' | 'error' */
 async function estadoUsername(raw, uidPropio) {
   if (!RE_USERNAME.test(raw)) return 'formato';
   if (!firebaseReady || !db) return 'error';
   try {
-    const snap = await db.collection('users')
-      .where('username', '==', raw).limit(1).get();
-    if (snap.empty) return 'libre';
+    const duenyo = (await uidDeApodo(raw)) || (await uidPorConsultaVieja('username', raw));
+    if (!duenyo) return 'libre';
     /* El propio no cuenta como ocupado: deja guardar sin cambiarlo. */
-    return (uidPropio && snap.docs[0].id === uidPropio) ? 'libre' : 'tomado';
+    return (uidPropio && duenyo === uidPropio) ? 'libre' : 'tomado';
   } catch (e) { return 'error'; }
 }
 
@@ -3580,16 +3666,8 @@ async function buscarDestinatario(raw) {
        código, luego el nombre. Si aquí se adivinara de otra forma, lo que
        dice el aviso en vivo y lo que pasa al dar al botón podrían no
        coincidir, que es peor que no avisar. */
-    let snap = await db.collection('users')
-      .where('shortCode', '==', limpio.toUpperCase()).limit(1).get();
-    if (snap.empty) {
-      snap = await db.collection('users')
-        .where('username', '==', limpio.toLowerCase()).limit(1).get();
-    }
-    if (snap.empty) return 'nadie';
-
-    const d = snap.docs[0].data();
-    const otro = snap.docs[0].id;
+    const otro = await buscarUid(limpio);
+    if (!otro) return 'nadie';
     if (otro === auth.currentUser.uid) return 'yo';
 
     /* El caché de amistades está vivo, así que esto no cuesta una lectura. */
@@ -3600,6 +3678,10 @@ async function buscarDestinatario(raw) {
     if (yaPedida) return 'pedida';
     if (mePidio)  return 'tepidio';
 
+    /* El perfil para enseñarlo. Sale de `users/{uid}` por su id, no de una
+       consulta sobre toda la colección: eso es lo que ya no hace falta. */
+    const doc = await db.collection('users').doc(otro).get();
+    const d = doc.exists ? doc.data() : {};
     return { ok: true, nombre: d.username || d.displayName || limpio, foto: d.photoURL };
   } catch (e) {
     console.warn('buscarDestinatario:', e.message);
@@ -3681,18 +3763,33 @@ function mostrarPantallaUsername(nombre, fotoUrl) {
       /* Se vuelve a comprobar aquí aunque el indicador ya lo dijera: entre
          teclear y confirmar alguien pudo haberlo tomado. El indicador
          orienta; esta consulta es la que manda. */
-      const snap = await db.collection('users').where('username','==',raw).get();
-      if (!snap.empty) {
+      const uid = auth.currentUser.uid;
+
+      /* EL @USUARIO SE TOMA ESCRIBIÉNDOLO, NO PREGUNTANDO.
+
+         Antes esto era una consulta —«¿lo tiene alguien?»— y después una
+         escritura. Entre las dos cabe otra persona, y sobre todo cabe
+         cualquiera llamando a la API por su cuenta: la comprobación vivía
+         en el navegador, así que no comprobaba nada. Ahora el apodo es un
+         documento cuyo nombre ES el @usuario, y la regla solo deja
+         CREARLO. Si ya existe, la escritura falla. Lo garantiza Firestore,
+         no nosotros. */
+      const codigo = generarShortCode();
+      try {
+        await db.collection('apodos').doc(raw).set({ uid });
+      } catch (e) {
         errorEl.textContent = t('err_username_taken'); errorEl.style.display='block';
         errorEl.style.color = 'var(--danger)';
         newBtn.disabled = false; newBtn.textContent = t('confirm'); return;
       }
-      const uid = auth.currentUser.uid;
+      /* El código va en la misma colección, en MAYÚSCULAS: no puede chocar
+         con ningún @usuario, que van en minúsculas. */
+      db.collection('apodos').doc(codigo).set({ uid }).catch(daIgual('apodoCodigo'));
+
       await db.collection('users').doc(uid).set({
         username: raw, displayName: nombre, photoURL: fotoUrl || '',
-        email: auth.currentUser.email || '',
         createdAt: firebase.firestore.FieldValue.serverTimestamp(), uid,
-        shortCode: generarShortCode(),
+        shortCode: codigo,
         usernameHistory: [raw],
         /* Ya se cuenta aquí abajo: la marca evita que se vuelva a contar
            la próxima vez que entre. */
@@ -3703,6 +3800,8 @@ function mostrarPantallaUsername(nombre, fotoUrl) {
            todo el mundo. */
         lang: lang || 'en'
       });
+      /* El correo NO va en el documento que todo el mundo puede leer. */
+      await guardarPrivado(uid, { email: auth.currentUser.email || '' });
       /* Contadores de la landing. Van en el mismo documento que los
          dibujos enviados; cada zona horaria se cuenta una vez para poder
          saber cuántas distintas hay sin guardar a quién pertenece. */
@@ -4074,7 +4173,12 @@ if (firebaseReady && auth) {
         const d = doc.data();
         /* I19+I20: guardar email y migrar campos faltantes */
         const updates = {};
-        if (user.email && d.email !== user.email) updates.email = user.email;
+        /* El correo ya no vive aquí. Se guarda en el privado, y de paso se
+           limpia del documento público si venía de antes. */
+        if (user.email) {
+          guardarPrivado(user.uid, { email: user.email }).catch(daIgual('correoPrivado'));
+          if (d.email) updates.email = firebase.firestore.FieldValue.delete();
+        }
         if (!d.shortCode) updates.shortCode = generarShortCode();
         if (user.photoURL && !d.photoURL) updates.photoURL = user.photoURL;
         if (!d.uid) updates.uid = user.uid;
@@ -5219,15 +5323,15 @@ async function agregarAmigo(input) {
   const limpio = String(input || '').trim().replace(/^@/, '');
   if (!limpio) { toast(t('friend_not_found')); return; }
   try {
-    let snap = await db.collection('users')
-      .where('shortCode', '==', limpio.toUpperCase()).limit(1).get();
-    let isCode = !snap.empty;
-    if (snap.empty) {
-      snap = await db.collection('users')
-        .where('username', '==', limpio.toLowerCase()).limit(1).get();
-    }
-    if (snap.empty) { toast(t('friend_not_found') + ' ' + limpio); return; }
-    const otroUser = snap.docs[0].data();
+    /* La MISMA búsqueda que usa el aviso en vivo (`buscarUid`): si cada
+       una adivinara por su cuenta, lo que dice el aviso y lo que pasa al
+       pulsar podrían no coincidir. */
+    const otroUid = await buscarUid(limpio);
+    if (!otroUid) { toast(t('friend_not_found') + ' ' + limpio); return; }
+    const isCode = limpio.toUpperCase() === limpio && limpio !== limpio.toLowerCase();
+    const otroDoc = await db.collection('users').doc(otroUid).get();
+    if (!otroDoc.exists) { toast(t('friend_not_found') + ' ' + limpio); return; }
+    const otroUser = Object.assign({ uid: otroUid }, otroDoc.data());
     /* Cómo se le llama NO depende de cómo lo encontraste. Antes esto era
        el texto que escribiste, así que al agregar por código salía
        «@XK9P2M y tú ya son amigos» en vez de «@roger». */
@@ -6212,11 +6316,18 @@ let _bloqueadosSuelta = null;
 function vigilarBloqueados() {
   const { db, auth, listo } = contextoFirebase();
   if (!listo || !auth?.currentUser || _bloqueadosSuelta) return;
-  _bloqueadosSuelta = db.collection('users').doc(auth.currentUser.uid)
+  /* La lista vive en el privado: a quién has bloqueado no es asunto de
+     nadie más. Mientras quede alguna cuenta sin mudar, si el privado no
+     existe se mira el documento de siempre. */
+  _bloqueadosSuelta = refPrivado(auth.currentUser.uid)
     .onSnapshot(doc => {
-      const d = doc.exists ? doc.data() : {};
-      bloqueadosCache = Array.isArray(d.bloqueados) ? d.bloqueados : [];
-      pintarCarrusel();
+      const d = doc.exists ? (doc.data() || {}) : null;
+      if (d) { bloqueadosCache = Array.isArray(d.bloqueados) ? d.bloqueados : []; pintarCarrusel(); return; }
+      db.collection('users').doc(auth.currentUser.uid).get().then(v => {
+        const viejo = v.exists ? (v.data() || {}) : {};
+        bloqueadosCache = Array.isArray(viejo.bloqueados) ? viejo.bloqueados : [];
+        pintarCarrusel();
+      }).catch(() => { bloqueadosCache = []; pintarCarrusel(); });
     }, e => console.warn('vigilarBloqueados:', e.message));
 }
 
@@ -6344,7 +6455,7 @@ async function bloquear(otroUid) {
   try {
     /* 1 y 2: la lista primero. Si algo falla después, al menos ya no te
        puede escribir —que es lo urgente. */
-    await db.collection('users').doc(uid).update({
+    await guardarPrivado(uid, {
       bloqueados: firebase.firestore.FieldValue.arrayUnion(otroUid)
     });
     bloqueadosCache = bloqueadosCache.concat([otroUid]);
@@ -6376,7 +6487,7 @@ async function desbloquear(otroUid) {
   const { db, auth, listo } = contextoFirebase();
   if (!listo || !auth?.currentUser) return false;
   try {
-    await db.collection('users').doc(auth.currentUser.uid).update({
+    await guardarPrivado(auth.currentUser.uid, {
       bloqueados: firebase.firestore.FieldValue.arrayRemove(otroUid)
     });
     bloqueadosCache = bloqueadosCache.filter(u => u !== otroUid);
@@ -9220,6 +9331,7 @@ function abrirSettings() {
         if (!code) {
           code = generarShortCode();
           await db.collection('users').doc(auth.currentUser.uid).update({ shortCode: code }).catch(() => {});
+          db.collection('apodos').doc(code).set({ uid: auth.currentUser.uid }).catch(daIgual('apodoCodigo'));
         }
         document.getElementById('user-shortcode').textContent = code;
         document.getElementById('shortcode-value').textContent = code;
@@ -9542,7 +9654,19 @@ async function borrarCuenta() {
     const envi = await db.collection('enviados').where('de', '==', uid).get();
     await Promise.all(envi.docs.map(d => d.ref.delete().catch(anota('enviados'))));
 
-    /* 3. Su documento, con el token de notificaciones dentro. */
+    /* 2c. Sus apodos, para que su @usuario y su código vuelvan a estar
+       libres. Borrar `users/{uid}` NO se lleva lo de dentro ni lo de
+       `apodos`: en Firestore borrar un documento no borra nada más, y lo
+       que quedara suelto apuntaría a una cuenta que ya no existe. */
+    const mio = await db.collection('users').doc(uid).get().catch(() => null);
+    const claves = mio && mio.exists
+      ? [mio.data().username, mio.data().shortCode].filter(Boolean) : [];
+    await Promise.all(claves.map(k =>
+      db.collection('apodos').doc(k).delete().catch(anota('apodos'))));
+
+    /* 3. Su documento. El privado PRIMERO —correo, token de avisos y
+       bloqueados—, que es lo que de verdad importa que desaparezca. */
+    await refPrivado(uid).delete().catch(anota('privado'));
     await db.collection('users').doc(uid).delete().catch(anota('perfil'));
 
     /* 4. La cuenta de autenticación, al final. */
@@ -9805,18 +9929,31 @@ document.getElementById('uname-save-btn').addEventListener('click', async () => 
   document.getElementById('uname-save-btn').disabled = true;
   try {
     const uid = auth.currentUser.uid;
-    const snap = await db.collection('users').where('username','==',raw).get();
-    /* Se recomprueba al guardar aunque el indicador dijera que estaba
-       libre: entre teclear y pulsar, alguien pudo tomarlo. */
-    if (!snap.empty && snap.docs[0].id !== uid) {
+    const userDoc = await db.collection('users').doc(uid).get();
+    const anterior = userDoc.data()?.username || null;
+    if (anterior === raw) {
+      document.getElementById('uname-view-row').style.display = 'flex';
+      document.getElementById('uname-edit-row').style.display = 'none';
+      document.getElementById('uname-save-btn').disabled = false; return;
+    }
+
+    /* Tomar el apodo nuevo ANTES de tocar nada. Si ya es de otro, la
+       escritura falla y aquí se acaba: el @usuario que tenías sigue
+       siendo tuyo y no se ha perdido nada. */
+    try {
+      await db.collection('apodos').doc(raw).set({ uid });
+    } catch (e) {
       falla(t('err_username_taken'));
       document.getElementById('uname-save-btn').disabled = false; return;
     }
+
     /* Guardar historial de usernames */
-    const userDoc = await db.collection('users').doc(uid).get();
     const prevHistory = userDoc.data()?.usernameHistory || [];
     if (!prevHistory.includes(raw)) prevHistory.push(raw);
     await db.collection('users').doc(uid).update({ username: raw, usernameHistory: prevHistory });
+    /* Y soltar el viejo AL FINAL. Soltarlo antes abriría una rendija en la
+       que otro podría tomarlo mientras el cambio va por la mitad. */
+    if (anterior) db.collection('apodos').doc(anterior).delete().catch(daIgual('apodoViejo'));
     /* Esto es lo que faltaba: la cabecera también. */
     pintarMiIdentidad(raw, undefined, null);
     document.getElementById('uname-view-row').style.display = 'flex';
@@ -10005,8 +10142,8 @@ async function cargarDiario() {
   const { db, auth, listo } = contextoFirebase();
   if (!listo || !auth?.currentUser) return;
   try {
-    const d = await db.collection('users').doc(auth.currentUser.uid).get();
-    _diarioOn = d.exists ? (d.data().avisoDiario !== false) : true;
+    const d = await datosPrivados(auth.currentUser.uid);
+    _diarioOn = d.avisoDiario !== false;
   } catch (e) { daIgual('cargarDiario')(e); }
   syncDiarioToggle();
 }
@@ -10018,8 +10155,9 @@ if (diarioToggle) {
     const { db, auth, listo } = contextoFirebase();
     if (!listo || !auth?.currentUser) return;
     try {
-      await db.collection('users').doc(auth.currentUser.uid)
-        .update({ avisoDiario: _diarioOn });
+      /* La preferencia viaja con el token, en el privado: el aviso diario
+         los lee juntos de una sola consulta. */
+      await guardarPrivado(auth.currentUser.uid, { avisoDiario: _diarioOn });
     } catch (e) {
       fallo('avisoDiario', e);
       /* Si no se pudo guardar, el interruptor vuelve a donde estaba: que

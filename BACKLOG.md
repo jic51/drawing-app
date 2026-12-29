@@ -2,7 +2,60 @@
 
 > Este archivo es la fuente de verdad del proyecto.
 > Se actualiza en cada sesión de trabajo con Claude.
-> Última actualización: 2026-12-27
+> Última actualización: 2026-12-29
+
+---
+
+## ✅ HECHO EL 2026-12-29 — S1 y S3: lo privado aparte, el @usuario único
+
+**S1 y S3 eran el mismo trabajo**, y por eso van juntos aunque en la lista
+estaban separados.
+
+S1 no se podía arreglar cerrando `users` sin más, porque la app necesita
+leer el perfil de gente que todavía NO es amiga tuya: es como se busca a
+alguien por su @usuario. Esa búsqueda era justo lo que obligaba a dejar la
+puerta abierta. Sacarla a su propia colección la cierra — y de paso hace
+que el @usuario sea único de verdad, que es S3.
+
+| Dónde vive ahora qué | |
+|---|---|
+| `users/{uid}` | Lo que se puede enseñar: @usuario, nombre, foto, última conexión. `get` con sesión, `list` **cerrado** |
+| `users/{uid}/privado/datos` | Correo, token de avisos, bloqueados, preferencia del aviso diario. Solo su dueño |
+| `apodos/{clave}` | La clave → el uid, y nada más. @usuario en minúsculas, código en MAYÚSCULAS: no pueden chocar |
+
+- **Todas las lecturas caen al documento de siempre** si el privado aún no
+  existe, así que la app funciona igual antes y después de la mudanza.
+- El **servidor** lee el privado (va con permisos de administrador). El
+  aviso diario usa `collectionGroup('privado')` y ya no recorre `users`.
+- El **correo de bienvenida** pide el correo a Authentication, no al
+  documento: la función salta al crearse `users/{uid}` y el privado se
+  escribe un instante después — leerlo de ahí sería una carrera que a veces
+  se pierde, y perderla es no mandar el correo.
+- Tomar un @usuario **es una escritura**, no una pregunta. Antes se
+  consultaba y luego se escribía, con dos huecos: otra persona entre medias,
+  y cualquiera llamando a la API, donde la comprobación del navegador no
+  comprueba nada.
+- Borrar la cuenta se lleva **también** el privado y los apodos. Borrar
+  `users/{uid}` no se lleva lo de dentro ni lo de `apodos`.
+
+`test-privados.js` lo vigila.
+
+### El orden importa — no publiques las reglas antes de la mudanza
+
+1. `git merge` y publicar la app (lee de los dos sitios: no rompe nada).
+2. `firebase deploy --only functions`.
+3. `node scripts/mudar-privados.js --clave <...>` — **ensayo**, no escribe.
+4. Lo mismo con `--hazlo`.
+5. `firebase deploy --only firestore:rules`.
+6. Días después, con todo funcionando: `--limpiar --hazlo` quita los campos
+   viejos del documento público.
+
+Si se publican las reglas antes del paso 4, las cuentas que aún no tengan
+apodo no se podrán encontrar por @usuario: `list` ya está cerrado.
+
+**Lo que queda sin mover:** `usernameHistory` sigue en el documento público.
+Permite enlazar un nombre viejo con el de ahora. Es menor y no urgía, pero
+está anotado.
 
 ---
 

@@ -39,21 +39,85 @@ service cloud.firestore {
 
        Cuesta una o dos lecturas por envío. Con los números de hoy —301
        dibujos en total y 50.000 lecturas gratis al día— no se nota. */
+    /* CAMBIO (S1): la lista de bloqueados se mudó a `privado/datos`. Se
+       mira ahí, y si esa cuenta todavía no está mudada, en el documento de
+       siempre. Las dos ramas hacen lo mismo que antes. */
     function meBloqueo(otro) {
       return request.auth != null
-             && exists(/databases/$(database)/documents/users/$(otro))
-             && (request.auth.uid in
-                 get(/databases/$(database)/documents/users/$(otro))
-                   .data.get('bloqueados', []));
+             && (
+               (exists(/databases/$(database)/documents/users/$(otro)/privado/datos)
+                && (request.auth.uid in
+                    get(/databases/$(database)/documents/users/$(otro)/privado/datos)
+                      .data.get('bloqueados', [])))
+               ||
+               (exists(/databases/$(database)/documents/users/$(otro))
+                && (request.auth.uid in
+                    get(/databases/$(database)/documents/users/$(otro))
+                      .data.get('bloqueados', [])))
+             );
     }
 
     /* ── USUARIOS ─────────────────────────────────────────────────────
-       Leer exige sesión (ya lo cambiaste; antes era `if true` y cualquiera
-       podía descargarse el correo de todo el mundo con una URL).
-       Escribir, solo en el tuyo. */
+       CAMBIO (S1). Antes: `allow read: if request.auth != null`, o sea que
+       crear una cuenta y bajarse el correo, el token de avisos y la lista
+       de bloqueados de las 17 personas era UNA consulta.
+
+       No se podía cerrar sin más, porque la app necesita leer el perfil de
+       gente que todavía no es amiga tuya: es como se busca a alguien por su
+       @usuario. Eso se resolvió sacando la búsqueda a `apodos`, abajo.
+
+       Ahora:
+         · `get` con sesión: para ver el perfil de alguien a quien acabas de
+           encontrar. Dentro ya no queda nada privado.
+         · `list` cerrado: nadie puede recorrer la colección. Esto es lo que
+           impide cosechar.
+         · `privado/datos`: solo su dueño. El servidor va con permisos de
+           administrador y no pasa por aquí, así que los avisos siguen
+           funcionando.
+
+       ⚠️ PUBLICA ESTO DESPUÉS DE CORRER `node scripts/mudar-privados.js`.
+       Antes de la mudanza, cerrar `list` deja sin encontrar a las cuentas
+       que aún no tienen apodo. */
     match /users/{userId} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null;
+      allow list: if false;
       allow write: if request.auth != null && request.auth.uid == userId;
+
+      match /privado/{doc} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    /* ── APODOS ───────────────────────────────────────────────────────
+       La clave con la que te encuentran → tu uid, y nada más dentro.
+       La clave es el @usuario en minúsculas o el código en MAYÚSCULAS; no
+       pueden chocar porque Firestore distingue mayúsculas en los nombres
+       de documento.
+
+       Resuelve DOS cosas:
+
+         S1  Buscar a alguien ya no exige poder leer a todo el mundo. Se
+             pide UN documento por su nombre, y dentro solo hay un uid.
+         S3  El @usuario pasa a ser único DE VERDAD. Antes se comprobaba en
+             el navegador —una consulta y luego una escritura—, así que por
+             la API se podía tomar `@jose` sin más. Ahora el nombre del
+             documento ES el @usuario: si ya existe, `create` falla. Lo
+             garantiza Firestore, no nosotros.
+
+       `update` solo para su dueño, para que reintentar un alta a medias no
+       se quede bloqueado. Nunca para robarle el apodo a otro: hay que ser
+       ya el dueño Y seguir siéndolo después. */
+    match /apodos/{clave} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+                    && request.resource.data.keys().hasOnly(['uid'])
+                    && request.resource.data.uid == request.auth.uid;
+      allow update: if request.auth != null
+                    && resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['uid'])
+                    && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
 
     /* ── AMISTADES ───────────────────────────────────────────────────
