@@ -626,13 +626,17 @@ exports.panelAdmin = onCall({ region: 'us-central1' }, async (request) => {
   ]);
 
   /* Los correos, de Authentication. En tandas de mil, que es el máximo. */
-  const correo = new Map(), entro = new Map();
+  const correo = new Map(), entro = new Map(), marcados = new Set();
   try {
     let pagina = await getAuth().listUsers(1000);
     for (;;) {
       for (const u of pagina.users) {
         correo.set(u.uid, u.email || '');
         entro.set(u.uid, u.metadata && u.metadata.lastSignInTime || '');
+        /* La marca de administrador vive en el token, no en Firestore. Aquí
+           es donde se puede leer: desde el navegador, cada quien solo ve la
+           suya. Así el panel contesta «quién es administrador». */
+        if (u.customClaims && u.customClaims.admin === true) marcados.add(u.uid);
       }
       if (!pagina.pageToken) break;
       pagina = await getAuth().listUsers(1000, pagina.pageToken);
@@ -691,6 +695,7 @@ exports.panelAdmin = onCall({ region: 'us-central1' }, async (request) => {
       sinAbrir: sinAbrir.get(d.id) || 0,
       /* Sin cuenta en Authentication = cuenta a medio borrar. */
       huerfana: !correo.has(d.id),
+      admin: marcados.has(d.id),
     };
   }).sort((a, b) => b.vistoAlFinal - a.vistoAlFinal);
 
@@ -706,6 +711,7 @@ exports.panelAdmin = onCall({ region: 'us-central1' }, async (request) => {
       privados,
       enviadosVistos: vistos,
       enviadosCompartidos: compartidos,
+      administradores: marcados.size,
     },
   };
 });

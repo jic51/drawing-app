@@ -53,6 +53,11 @@
   table.gente .cero { color:var(--muted); }
   table.gente tr.huerfana td { background:rgba(239,68,68,.08); }
   .marca-huerfana { color:var(--danger); font-size:.7rem; }
+  .marca-admin {
+    font-size:.62rem; font-weight:800; letter-spacing:.05em; white-space:nowrap;
+    padding:1px 7px; border-radius:20px;
+    border:1px solid var(--accent); color:var(--accent);
+  }
   .rejilla { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
   .ficha {
     background:var(--surface); border:1px solid var(--border); border-radius:12px;
@@ -481,6 +486,7 @@ function pintarTotales(t) {
     ['Enlaces públicos', t.copiasPublicas],
     ['Vistos', t.enviadosVistos],
     ['Compartidos', t.enviadosCompartidos],
+    ['Administradores', t.administradores],
   ];
   document.getElementById('totales').innerHTML = filas.map(([q, n]) =>
     '<div class="dato"><div class="n">' + (n == null ? '—' : n)
@@ -504,6 +510,7 @@ function pintarGente() {
   const filas = lista.map(p =>
     '<tr' + (p.huerfana ? ' class="huerfana"' : '') + '>'
     + '<td><strong>@' + _esc(p.usuario || '?') + '</strong>'
+      + (p.admin ? ' <span class="marca-admin">🛡️ admin</span>' : '')
       + (p.huerfana ? ' <span class="marca-huerfana">sin cuenta</span>' : '') + '</td>'
     + '<td>' + _esc(p.nombre || '—') + '</td>'
     + '<td class="correo">' + _esc(p.correo || '—') + '</td>'

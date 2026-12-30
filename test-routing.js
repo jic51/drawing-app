@@ -43,8 +43,18 @@ const srv = http.createServer((req, res) => {
   const base = 'http://127.0.0.1:' + srv.address().port;
   const b = await NAVEGADOR.launch();
 
-  const visita = async (ruta, esperaRedir) => {
+  const visita = async (ruta, esperaRedir, comoInstalada) => {
     const p = await b.newPage({ viewport: { width: 1100, height: 800 } });
+    /* Hacerse pasar por la app instalada. Va con addInitScript porque el
+       guion de la raíz corre antes que nada: puesto después, ya habría
+       decidido. */
+    if (comoInstalada) await p.addInitScript(() => {
+      const orig = window.matchMedia;
+      window.matchMedia = q => /display-mode:\s*standalone/.test(q)
+        ? { matches: true, media: q, addListener() {}, removeListener() {},
+            addEventListener() {}, removeEventListener() {} }
+        : orig.call(window, q);
+    });
     await p.goto(base + ruta);
     await p.waitForTimeout(esperaRedir ? 1800 : 1200);
     const r = await p.evaluate(() => ({
@@ -79,6 +89,33 @@ const srv = http.createServer((req, res) => {
   console.log('\n— /landing.html de siempre —');
   r = await visita('/landing.html', true);
   chk(r.esLanding && r.url === '/', 'redirige a la raíz', r);
+
+  /* Jose: «deberían llevarme a la landing en el navegador, no abrir el
+     navegador en la página de la misma app, eso no tiene sentido».
+     Pasaba esto: desde la app instalada, el logo y «Sitio web» abren la
+     raíz; la raíz se seguía viendo como `standalone` —Chrome abre los
+     enlaces de una PWA en una pestaña que hereda ese modo— y rebotaba a
+     /app/. O sea: pedías la web y te salía otra vez la app. */
+  console.log('\n— Desde la app instalada —');
+  r = await visita('/', true, true);
+  chk(r.url.startsWith('/app/') && r.esApp,
+      'el acceso directo de la raíz sigue abriendo la app', r);
+
+  r = await visita('/?web=1', false, true);
+  chk(r.esLanding && !r.esApp,
+      'pero con ?web=1 se queda en la landing, que es lo que se pidió', r);
+
+  console.log('\n— Y los enlaces de la app lo llevan —');
+  const fs2 = require('fs');
+  const APP = fs2.readFileSync(path.join(RAIZ, 'app/sketchsendv14.html'), 'utf8');
+  chk(!/href="\.\.\/"/.test(APP),
+      'ningún enlace a la landing se quedó sin el ?web=1',
+      (APP.match(/href="\.\.\/"[^>]*/g) || []).slice(0, 3));
+  chk((APP.match(/href="\.\.\/\?web=1"/g) || []).length >= 3,
+      'el logo y las dos partes de «Sitio web» lo llevan',
+      (APP.match(/href="\.\.\/\?web=1"/g) || []).length);
+  chk(fs2.readFileSync(path.join(RAIZ, 'app/index.html'), 'utf8') === APP,
+      'y app/index.html es copia exacta: es el que se publica');
 
   await b.close(); srv.close();
   console.log(f ? '\n❌ ' + f + ' fallos' : '\n✅ rutas correctas');

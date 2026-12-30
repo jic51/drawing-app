@@ -84,6 +84,37 @@ chk((pintar.match(/_esc\(/g) || []).length >= 5,
 chk(/function esAdmin\(\)/.test(REGLAS),
     'y las reglas usan esa marca también: un solo permiso que dar o quitar');
 
+/* ── 4b. La marca: quién la lleva ───────────────────────────────────── */
+/* Jose: «sería bueno tener una marca en la app para saber si admin está
+   activo o no, y también quién es admin». Son dos preguntas distintas y se
+   contestan en dos sitios: la suya, en la app; la de los demás, aquí. */
+chk(/customClaims && u\.customClaims\.admin === true/.test(panel),
+    'la función sabe quién lleva la marca');
+chk(/admin: marcados\.has\(d\.id\)/.test(panel),
+    'y lo dice de cada persona');
+chk(/administradores: marcados\.size/.test(panel),
+    'y cuántos hay en total');
+chk(/p\.admin \? ' <span class="marca-admin">/.test(ADMIN),
+    'la tabla lo enseña junto al @usuario');
+
+const APP = fs.readFileSync(path.join(__dirname, 'app/sketchsendv14.html'), 'utf8');
+chk(/async function marcarAdmin\(\)/.test(APP),
+    'y la app mira su propio token para saber si la marca ya llegó');
+/* SIN forzar: con `getIdTokenResult(true)` el sello saldría puesto mientras
+   las reglas siguen diciendo que no, que es la confusión que esto evita. */
+const marcar = APP.slice(APP.indexOf('async function marcarAdmin()'),
+                         APP.indexOf('function abrirSettings()'));
+chk(/getIdTokenResult\(\)/.test(marcar) && !/getIdTokenResult\(true\)/.test(marcar),
+    'leyendo el token tal cual está, no uno recién pedido');
+chk(/marcarAdmin\(\);/.test(APP.slice(APP.indexOf('function abrirSettings()'))),
+    'y lo comprueba al abrir Ajustes');
+chk(/id="admin-row" hidden/.test(APP) && /id="sello-admin" hidden/.test(APP),
+    'sello y atajo al panel empiezan ocultos: sin marca, no existen');
+/* El sello NO se guarda en Firestore. Si se guardara, cualquiera podría leer
+   cuál de las cuentas es la del dueño, que es la que conviene atacar. */
+chk(!/guardarPrivado\([^)]*admin|\badmin:\s*true/.test(APP),
+    'y la app no guarda la marca en ningún documento');
+
 /* ── 5. Que no se cuelen los trazos en la respuesta ─────────────────── */
 chk(!/strokes/.test(panel),
     'la respuesta no lleva trazos: son cientos de KB por dibujo');

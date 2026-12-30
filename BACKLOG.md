@@ -57,25 +57,21 @@ Y hay un tercero: cuando no hay ninguno, `clearAppBadge()` se llama al
 abrir la app (`app/sketchsendv14.html:7070`). Si el icono sigue con el 1
 después de abrir y cerrar, el que no borra es el lanzador.
 
-### 2. El logo saca de la app e invita al navegador
+### 2. El logo saca de la app e invita al navegador — HECHO
 
-El logo de la cabecera (`app/sketchsendv14.html:1840`) y el enlace «Sitio
-web» de Ajustes (línea 2265) llevan los dos:
+El diagnóstico de antes estaba a medias. `target="_blank"` abre el
+navegador, sí, pero el problema que veía Jose era otro y peor: **lo que se
+abría era la app otra vez, no la landing**.
 
-```html
-href="../" target="_blank" rel="noopener"
-```
+La raíz reenvía a `/app/` cuando se ve en modo `standalone`, para que el
+acceso directo de quien instaló la app antes de la mudanza siga abriendo la
+app. Chrome abre los enlaces de una PWA en una pestaña que **hereda ese
+modo**, así que la raíz se seguía creyendo instalada y rebotaba. Pedías la
+web y te salía la app.
 
-`target="_blank"` desde una app instalada significa **abrir el navegador**,
-y de ahí no se vuelve. No es un fallo raro: es lo que ese atributo hace.
-
-Lo que hay que decidir, porque son dos cosas distintas:
-
-- **El logo de la cabecera**: dentro de la app no debería llevar a ningún
-  sitio. Lo natural es que no sea un enlace, o que vuelva al lienzo.
-- **«Sitio web» en Ajustes**: ahí sí tiene sentido salir — es el único
-  enlace que de verdad apunta fuera. Pero conviene avisar, o al menos que
-  no parezca que la app se rompió.
+Arreglado con un `?web=1` en los enlaces que salen de la app, que la raíz
+respeta (`index.html:35`). El acceso directo de siempre sigue funcionando;
+lo vigilan dos casos nuevos en `test-routing.js`.
 
 ### 3. Un botón para mandarle a todos, solo para Jose
 

@@ -27,16 +27,23 @@
 
    Y si la app está INSTALADA en el teléfono, su acceso directo abre la
    raíz: sin esto, al tocar el icono se abriría la landing en vez de la
-   app. */
+   app.
+
+   `?web=1` es la excepción: lo ponen los enlaces que salen DE la app hacia
+   la landing (el logo de la cabecera y «Sitio web» en Ajustes). Sin él, al
+   tocarlos desde la app instalada pasaba esto: el navegador abre la raíz,
+   la raíz se sigue viendo como `standalone` (Chrome abre los enlaces de
+   una PWA en una pestaña que hereda ese modo) y rebota a /app/. Es decir,
+   el usuario pedía la web y le volvía a salir la app. */
 (function () {
   try {
     var q = location.search || '';
     var p = new URLSearchParams(q);
-    var vaALaApp =
+    var vaALaApp = !p.has('web') && (
       p.has('view') || p.has('add') || p.has('u') ||
       p.has('oobCode') || p.get('mode') === 'signIn' ||   /* entrar por correo */
       matchMedia('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true;
+      window.navigator.standalone === true);
     if (vaALaApp) location.replace('app/' + q + (location.hash || ''));
   } catch (e) { /* si algo falla, se queda en la landing: es lo inocuo */ }
 })();

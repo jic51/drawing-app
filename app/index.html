@@ -623,6 +623,16 @@
     .inbox-card .sello-privado { align-self:flex-start; margin-top:3px; }
     .outbox-item .sello-privado { margin-top:2px; }
 
+    /* El sello de administrador. Mismo molde que el de privado, pero con el
+       color de la marca: no es un aviso, es una credencial. */
+    .settings-nombre-fila { display:flex; align-items:center; gap:7px; min-width:0; }
+    .sello-admin {
+      display:inline-flex; align-items:center; gap:4px; flex:none;
+      font-size:0.62rem; font-weight:800; letter-spacing:.05em;
+      padding:2px 8px; border-radius:20px;
+      background:transparent; border:1px solid var(--accent); color:var(--accent);
+    }
+
     /* UNA SOLA PASTILLA PARTIDA, COMO LA DE GOOGLE.
        Jose: «hazlo parecer uno solo redondeado, pero hacia afuera; debe
        parecer un solo botón dividido».
@@ -1837,7 +1847,8 @@
   <header class="hdr">
     <!-- Row 1: Logo + season badge (always visible) -->
     <div class="hdr-row1">
-      <a class="hdr-logo" id="hdr-logo-placeholder" href="../" target="_blank" rel="noopener"
+      <!-- `?web=1` le dice a la raíz que NO reenvíe a la app: ver index.html -->
+      <a class="hdr-logo" id="hdr-logo-placeholder" href="../?web=1" target="_blank" rel="noopener"
          title="SketchSend" style="visibility:hidden;text-decoration:none;">SketchSend<i class="ss-lapiz"></i></a>
       <div class="hdr-sep"></div>
       <span class="season-badge" id="season-badge"></span>
@@ -2024,10 +2035,25 @@
         <div style="flex:1;min-width:0;">
           <!-- El @usuario manda: es con lo que te buscan y te agregan. El
                nombre real es una etiqueta, y vive dentro de Editar perfil. -->
-          <div class="settings-name" id="settings-username-display">—</div>
+          <!-- El @usuario y el sello van en elementos SEPARADOS a propósito:
+               `settings-username-display` se rellena con textContent desde dos
+               sitios, y un hijo dentro de él se borraría en el primer repintado. -->
+          <div class="settings-nombre-fila">
+            <div class="settings-name" id="settings-username-display">—</div>
+            <span class="sello-admin" id="sello-admin" hidden></span>
+          </div>
           <div class="settings-email" id="settings-email" style="font-size:0.75rem;color:var(--muted);margin-top:2px;"></div>
           <div id="settings-name" style="display:none;"></div>
         </div>
+      </div>
+      <!-- Solo aparece con la marca puesta Y el token ya renovado. -->
+      <div class="settings-row" id="admin-row" hidden>
+        <div>
+          <div class="settings-row-label" id="lbl-admin-panel">Panel</div>
+          <div class="settings-row-sub" id="lbl-admin-panel-sub">Toda la app en un sitio</div>
+        </div>
+        <a class="settings-row-action accion" id="admin-btn" href="../admin.html"
+           target="_blank" rel="noopener" style="text-decoration:none;">↗</a>
       </div>
       <!-- Editar perfil: nombre, @usuario y correo en un solo sitio -->
       <div class="settings-row" id="perfil-toggle" style="cursor:pointer;">
@@ -2262,10 +2288,10 @@
       <div class="settings-row" id="web-row">
         <div>
           <a class="settings-row-label enlace-accion" id="lbl-web"
-             href="../" target="_blank" rel="noopener">Sitio web</a>
+             href="../?web=1" target="_blank" rel="noopener">Sitio web</a>
           <div class="settings-row-sub">sketch-send.com</div>
         </div>
-        <a class="settings-row-action accion" id="web-btn" href="../" target="_blank" rel="noopener"
+        <a class="settings-row-action accion" id="web-btn" href="../?web=1" target="_blank" rel="noopener"
            style="text-decoration:none;" tabindex="-1" aria-hidden="true">↗</a>
       </div>
       <div class="settings-row">
@@ -2475,6 +2501,9 @@ const I18N = {
     priv_mas: 'Más formas de enviar',
     priv_hecho: '🔒 Enviado en privado',
     priv_etiqueta: 'Privado',
+    admin_sello: '🛡️ admin',
+    admin_panel: 'Panel de administración',
+    admin_panel_sub: 'Toda la app en un sitio',
     outbox_compartido: 'Lo compartió',
     aviso_compartido: '{quien} compartió tu dibujo',
     lbl_aviso_comp: 'Avisarme si comparten mi dibujo',
@@ -2729,6 +2758,9 @@ const I18N = {
     priv_mas: 'More ways to send',
     priv_hecho: '🔒 Sent privately',
     priv_etiqueta: 'Private',
+    admin_sello: '🛡️ admin',
+    admin_panel: 'Admin panel',
+    admin_panel_sub: 'The whole app in one place',
     outbox_compartido: 'They shared it',
     aviso_compartido: '{quien} shared your drawing',
     lbl_aviso_comp: 'Tell me if someone shares my drawing',
@@ -3055,6 +3087,8 @@ function applyLang() {
   set('lbl-privacy', 'privacy');
   set('lbl-terms', 'terms');
   set('lbl-web', 'web_site');
+  set('lbl-admin-panel', 'admin_panel'); set('lbl-admin-panel-sub', 'admin_panel_sub');
+  set('sello-admin', 'admin_sello');
   set('lbl-version', 'version');
   // Tienda — labels con IDs, botones con "Pronto"/"Coming soon"
   set('store-colors-lbl', 'store_colors'); set('store-colors-sub', 'store_colors_sub');
@@ -9600,8 +9634,32 @@ function pintarAmigosAjustes(amigos) {
   });
 }
 
+/* ¿Lleva esta sesión la marca de administrador?
+
+   La marca es una afirmación dentro del token de sesión, no un campo de la
+   base: la ponen `scripts/hacer-admin.js` y la leen las reglas y las
+   funciones. Aquí se lee el token TAL CUAL ESTÁ, sin forzar renovación, y
+   eso es a propósito: lo que hay que poder ver es si la marca ya llegó a
+   esta sesión. Si se forzara, el sello saldría puesto mientras las reglas
+   siguen diciendo que no, que es justo la confusión que esto evita.
+
+   No se muestra a nadie más. Un sello público diría a cualquiera cuál de
+   las cuentas es la del dueño, que es la que conviene atacar. */
+async function marcarAdmin() {
+  const sello = document.getElementById('sello-admin');
+  const fila = document.getElementById('admin-row');
+  let esAdmin = false;
+  try {
+    const u = auth && auth.currentUser;
+    if (u) esAdmin = (await u.getIdTokenResult()).claims.admin === true;
+  } catch (_) { /* sin token no hay marca: se queda oculto */ }
+  if (sello) sello.hidden = !esAdmin;
+  if (fila) fila.hidden = !esAdmin;
+}
+
 function abrirSettings() {
   if (modoInvitado) { pedirCuenta('inv_por_perfil'); return; }
+  marcarAdmin();
   pintarBloqueados();
   pintarCajaBienvenida();
   ajusteDiario.cargar();
