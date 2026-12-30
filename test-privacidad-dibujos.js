@@ -118,12 +118,23 @@ function puedeAbrir(doc, uid) {
   const envio = await p.evaluate(async () => {
     const env = document.getElementById('enviar-btn');
     const fl  = document.getElementById('enviar-mas');
+    /* La flecha nace apagada CON Enviar —idea de Jose: «solo se activa al
+       seleccionar a alguien»—, así que primero se enciende. Que empiece
+       apagada se comprueba aparte, más abajo. */
+    const nacioApagada = fl.disabled;
+    env.disabled = false;
+    await new Promise(r => setTimeout(r, 60));
+    const seEncendio = !fl.disabled;
     const menu = document.getElementById('enviar-menu');
     const re = env.getBoundingClientRect(), rf = fl.getBoundingClientRect();
     const antes = menu.hidden;
     fl.click();
     const abierto = !menu.hidden;
     const rm = menu.getBoundingClientRect();
+    /* El giro se mira AQUÍ, con el menú abierto. Leerlo después de
+       cerrarlo da 'none' y parecería que no gira. */
+    await new Promise(r => setTimeout(r, 220));
+    const giro = getComputedStyle(fl.querySelector('span')).transform;
     /* Tocar fuera lo cierra. */
     document.body.click();
     await new Promise(r => setTimeout(r, 50));
@@ -136,6 +147,8 @@ function puedeAbrir(doc, uid) {
       cabe: rm.left >= 0 && rm.right <= innerWidth && rm.top >= 0,
       flechaAncho: Math.round(rf.width),
       flechaAlto: Math.round(rf.height),
+      nacioApagada, seEncendio,
+      giro,
       expandido: fl.getAttribute('aria-expanded'),
     };
   });
@@ -147,6 +160,10 @@ function puedeAbrir(doc, uid) {
   chk(envio.cabe, 'el menú cabe entero en pantalla', envio);
   chk(envio.flechaAncho >= 34 && envio.flechaAlto >= 38,
       'la flecha es bastante grande para el dedo en un teléfono', envio);
+  chk(envio.nacioApagada && envio.seEncendio,
+      'la flecha nace apagada y se enciende con Enviar: parecen un botón', envio);
+  chk(/matrix\(-1/.test(envio.giro),
+      'y gira al abrir, para que se vea que ella misma lo cierra', envio);
 
   chk(/async function enviar\(privado\)/.test(APP),
       'enviar recibe la privacidad como argumento');

@@ -14,15 +14,33 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     /* ── QUIÉN MANDA ─────────────────────────────────────────────────
-       Tu uid, en UN solo sitio. Lo usan las denuncias y la cola de cosas
-       sin aprobar.
+       CAMBIO: ya no hay ningún uid escrito aquí.
 
-       ⚠️ Cámbialo por el tuyo. No hace falta buscarlo: abre `admin.html`
-       con tu cuenta y la propia página te lo enseña listo para copiar.
-       Mientras siga el hueco de ejemplo, esas lecturas se deniegan —que es
-       el lado seguro: lo público sigue siendo público y lo privado no se
-       abre a nadie, ni siquiera a ti desde el navegador. */
-    function ADMIN_UID() { return 'PON_AQUI_TU_UID'; }
+       Jose: «¿es posible que yo te dé mi id de usuario y tú la incluyas en
+       las reglas cada vez? Porque siempre tengo que buscar mi usuario en
+       Firebase, copiar, pegar y desplegar, y si lo haces cuatro o cinco
+       veces al día siempre lo tengo que hacer yo».
+
+       La respuesta es mejor que eso: que no haga falta ningún uid. Ser
+       administrador pasa a ser una MARCA EN TU CUENTA —un «custom claim»
+       de Firebase Authentication— que se pone UNA vez:
+
+           node scripts/hacer-admin.js --clave <...> --usuario jose
+
+       Y ya está, para siempre. Tres cosas mejoran de golpe:
+
+         · No hay que volver a tocar este archivo nunca por esto.
+         · El uid del administrador deja de estar escrito en un repositorio
+           público, donde le decía a cualquiera a qué cuenta apuntar.
+         · Si algún día cambias de cuenta, o quieres que alguien más pueda
+           moderar, es una orden; no un despliegue de reglas.
+
+       Mientras ninguna cuenta tenga la marca, esto deniega —que es el lado
+       seguro: lo público sigue siendo público y lo privado no se abre a
+       nadie, ni siquiera a ti desde el navegador. */
+    function esAdmin() {
+      return request.auth != null && request.auth.token.get('admin', false) == true;
+    }
 
     /* ── ¿ME BLOQUEÓ? ────────────────────────────────────────────────
        Se mira SU lista, que vive en su documento de usuario. `get()` dentro
@@ -274,7 +292,7 @@ service cloud.firestore {
          así que esto no rompe nada. Y para revisar la cola está la consola
          de Firebase, o `admin.html` si pones tu uid abajo. */
       allow read: if resource.data.approved == true
-                  || (request.auth != null && request.auth.uid == ADMIN_UID());
+                  || esAdmin();
       allow create: if request.auth != null
                     && request.resource.data.uid == request.auth.uid
                     && request.resource.data.approved == false
@@ -286,7 +304,7 @@ service cloud.firestore {
       /* Mismo cambio que en la galería: una opinión sin aprobar no es
          pública. La landing ya consulta con `where('approved','==',true)`. */
       allow read: if resource.data.approved == true
-                  || (request.auth != null && request.auth.uid == ADMIN_UID());
+                  || esAdmin();
       allow create: if request.auth != null
                     && request.resource.data.uid == request.auth.uid
                     && request.resource.data.approved == false
@@ -324,7 +342,7 @@ service cloud.firestore {
        déjalo como está y sigue mirándolas desde la consola. */
     match /_reports/{doc} {
       allow create: if request.auth != null;
-      allow read: if request.auth != null && request.auth.uid == ADMIN_UID();
+      allow read: if esAdmin();
       allow update, delete: if false;
     }
 
@@ -352,8 +370,7 @@ service cloud.firestore {
        Cerrado a todo el mundo salvo a él. Nadie más necesita leerlo: lo que
        llega a la bandeja es un `sketch` normal, creado por el servidor. */
     match /config/{doc} {
-      allow read, write: if request.auth != null
-                         && request.auth.uid == ADMIN_UID();
+      allow read, write: if esAdmin();
     }
 
     /* ── ERRORES ─────────────────────────────────────────────────────

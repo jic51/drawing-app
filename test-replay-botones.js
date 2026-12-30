@@ -23,7 +23,10 @@
  */
 const { chromium, webkit, firefox } = require('playwright');
 const NAVEGADOR = { chromium, webkit, firefox }[process.env.NAVEGADOR || 'chromium'] || chromium;
+const fs = require('fs');
+const path = require('path');
 const { servir, erroresDeLaApp } = require('./test-server');
+const APP = fs.readFileSync(path.join(__dirname, 'app/sketchsendv14.html'), 'utf8');
 
 let f = 0;
 const chk = (c, m, d) => { if (!c) f++; console.log((c?'✅':'❌')+' '+m+(d!==undefined?'   '+JSON.stringify(d):'')); };
@@ -133,6 +136,29 @@ const FALSO = `
   chk(!trasCerrar.respondiendo, 'ni te mete en modo respuesta', trasCerrar);
   chk(trasCerrar.botonesOcultos, 'y los botones se recogen al cerrar', trasCerrar);
 
+  /* ── 4b. El enlace de un dibujo PRIVADO: apagado, no ausente ──────
+     Jose: «que el icono del link aparezca pero desactivado y con el
+     candado encima, para que el usuario no se pregunte por qué no está». */
+  const priv = await p.evaluate(`(async () => {
+    iniciarReplayInbox(Object.assign(${MSG}, { id:'priv1', privado:true }));
+    await new Promise(r => setTimeout(r, 200));
+    const b = document.getElementById('replay-compartir');
+    const antes = window.__escritos.length;
+    b.click();
+    await new Promise(r => setTimeout(r, 200));
+    const r = { visible: !b.hidden, icono: b.textContent,
+                apagado: b.classList.contains('bloqueado'),
+                ayuda: b.title, creo: window.__escritos.length - antes,
+                sigueAbierto: document.getElementById('replay-overlay').classList.contains('activo') };
+    cerrarReplay();
+    return r;
+  })()`);
+  chk(priv.visible, 'en un dibujo privado el botón del enlace SIGUE a la vista', priv);
+  chk(priv.apagado && priv.icono === '🔒', 'pero apagado y con candado', priv);
+  chk(priv.creo === 0, 'y pulsarlo NO crea ninguna copia', priv);
+  chk(priv.sigueAbierto, 'ni cierra el replay: solo dice por qué no', priv);
+  chk(priv.ayuda.length > 0, 'y lo explica al posar encima', priv);
+
   /* ── 5. Tocar el DIBUJO sigue siendo responder, y lo saca de la bandeja ──
      El borrado en Firestore no se puede comprobar aquí: va detrás de
      `firebaseReady`, que es const y sin Firebase de verdad vale false. Lo
@@ -142,8 +168,8 @@ const FALSO = `
     bandejaEntrada = [${MSG}];
     iniciarReplayInbox(bandejaEntrada[0]);
     await new Promise(r => setTimeout(r, 200));
-    /* Un toque en el fondo del overlay, no en los botones. */
-    document.getElementById('replay-overlay')
+    /* En el LIENZO, que es lo que responde desde el cambio de Jose. */
+    document.getElementById('replay-canvas')
       .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await new Promise(r => setTimeout(r, 300));
     return {
@@ -153,7 +179,7 @@ const FALSO = `
     };
   })()`);
   chk(trasTocar.cerrado && trasTocar.respondiendo,
-      'tocar el dibujo cierra y te pone a responder, como siempre', trasTocar);
+      'tocar EL DIBUJO cierra y te pone a responder', trasTocar);
   chk(trasTocar.quedanEnBandeja === 0,
       'y ESE sí sale de la bandeja: ya lo viste', trasTocar);
 
@@ -168,7 +194,7 @@ const FALSO = `
     document.getElementById('replay-compartir').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await new Promise(r => setTimeout(r, 120));
     const trasBoton = document.getElementById('replay-overlay').classList.contains('activo');
-    document.getElementById('replay-overlay')
+    document.getElementById('replay-canvas')
       .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await new Promise(r => setTimeout(r, 250));
     return {
@@ -181,6 +207,37 @@ const FALSO = `
       'un pointerdown en un botón no cierra el replay', sinFugas);
   chk(sinFugas.cerradoDespues && sinFugas.quedanEnBandeja === 0,
       'y el toque siguiente en el dibujo sí responde: el escuchador no se gastó', sinFugas);
+
+  /* ── 6b. Tocar FUERA del dibujo lo repite, no responde ────────────
+     Idea de Jose. Antes cualquier toque respondía Y borraba el dibujo: un
+     roce al borde de la pantalla te lo tiraba. */
+  const fuera = await p.evaluate(`(async () => {
+    /* Se sale del modo respuesta que dejó la sección anterior: si no, se
+       estaría midiendo lo de antes y no lo de ahora. */
+    salirModoRespuesta();
+    await new Promise(r => setTimeout(r, 60));
+    bandejaEntrada = [${MSG}];
+    iniciarReplayInbox(bandejaEntrada[0]);
+    await new Promise(r => setTimeout(r, 200));
+    /* Un toque en el overlay pero NO en el lienzo ni en los botones. */
+    const ov = document.getElementById('replay-overlay');
+    ov.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 250));
+    const r = {
+      sigueAbierto: ov.classList.contains('activo'),
+      siguenEnBandeja: bandejaEntrada.length,
+      respondiendo: getComputedStyle(document.getElementById('strip-back')).display !== 'none',
+    };
+    cerrarReplay();
+    return r;
+  })()`);
+  chk(fuera.sigueAbierto, 'tocar FUERA del dibujo no cierra el replay', fuera);
+  chk(fuera.siguenEnBandeja === 1, 'y sobre todo NO tira el dibujo por un roce', fuera);
+  chk(!fuera.respondiendo, 'ni te mete a responder sin querer', fuera);
+  chk(/function repetirReplay\(\)/.test(APP),
+      'lo que hace es repetirlo desde el principio');
+  chk(!/#replay-canvas \{[^}]*pointer-events:none/.test(APP),
+      'y el lienzo vuelve a recibir toques, o no se podrían distinguir');
 
   /* ── 7. Un dibujo privado no se podrá compartir (entrega 3) ──────── */
   const privado = await p.evaluate(`(() => ({

@@ -248,6 +248,24 @@ const FALSO = `
   chk(/\.select\('from', 'to'\)/.test(INFORME),
       'de los dibujos se trae solo dos campos, no los trazos de todos');
 
+  /* ── 9. Ningún uid escrito en las reglas ─────────────────────────
+     Jose: «siempre tengo que buscar mi usuario en Firebase, copiar, pegar
+     y desplegar». Ser administrador pasa a ser una marca en la cuenta, no
+     un uid en un archivo — y de paso el uid del administrador deja de
+     estar en un repositorio público diciendo a qué cuenta apuntar. */
+  chk(/function esAdmin\(\)/.test(REGLAS) && !/ADMIN_UID/.test(REGLAS),
+      'las reglas preguntan por la marca, no por un uid');
+  chk(!/[a-zA-Z0-9]{25,}/.test(REGLAS),
+      'y no queda ningún uid escrito en el archivo');
+  chk(/request\.auth\.token\.get\('admin', false\) == true/.test(REGLAS),
+      'con `get` y un valor por defecto: sin marca, deniega');
+
+  const ADMIN = fs.readFileSync(path.join(__dirname, 'scripts/hacer-admin.js'), 'utf8');
+  chk(/Object\.assign\(\{\}, cuenta\.customClaims \|\| \{\}\)/.test(ADMIN),
+      'poner la marca conserva las otras que pudiera tener la cuenta');
+  chk(/SAL DE LA APP Y VUELVE A ENTRAR/.test(ADMIN),
+      'y avisa de que hay que renovar la sesión, o parecerá que no funcionó');
+
   const propios = erroresDeLaApp(errs);
   if (propios.length) chk(false, 'sin errores de la app', propios);
   else chk(true, 'sin errores de la app');

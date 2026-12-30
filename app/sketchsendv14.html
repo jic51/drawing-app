@@ -623,22 +623,41 @@
     .inbox-card .sello-privado { align-self:flex-start; margin-top:3px; }
     .outbox-item .sello-privado { margin-top:2px; }
 
-    .enviar-par { position:relative; display:flex; flex:none; }
-    /* EL DEDO NECESITA MÁS SITIO QUE EL OJO.
-       Los botones de esta franja median 33 px de alto. En un teléfono eso
-       se falla: Jose no conseguía darle al candado de 32x32 que había aquí
-       antes. Probé estirar solo la zona de toque con un `::after`, y dentro
-       de un <button> no funciona —el navegador recorta lo que se sale—, así
-       que se agrandan de verdad. Tres píxeles arriba y abajo. */
-    .enviar-par .sbtn { border-radius:8px 0 0 8px; padding-block:9px; }
-    .sbtn-flecha {
-      position:relative;
-      border-radius:0 8px 8px 0; padding:6px 10px; font-size:.68rem;
-      box-shadow:none; min-width:34px;
-      border-left:1px solid rgba(255,255,255,0.28);
-    }
+    /* UNA SOLA PASTILLA PARTIDA, COMO LA DE GOOGLE.
+       Jose: «hazlo parecer uno solo redondeado, pero hacia afuera; debe
+       parecer un solo botón dividido».
 
-    .sbtn-flecha[aria-expanded="true"] { transform:none; filter:brightness(1.15); }
+       Las esquinas de fuera se redondean, las de dentro no, y entre los dos
+       va una raya fina. La sombra la lleva el par, no cada botón: con una
+       sombra cada uno se veían como dos cosas sueltas.
+
+       Y los botones son más altos de lo que eran (33 px): en un teléfono
+       eso se falla con el dedo. Probé estirar solo la zona de toque con un
+       `::after`, y dentro de un <button> no funciona —el navegador recorta
+       lo que se sale—, así que se agrandan de verdad. */
+    .enviar-par {
+      position:relative; display:flex; flex:none;
+      border-radius:9px; box-shadow:0 3px 10px var(--glow);
+    }
+    .enviar-par:has(.sbtn:disabled) { box-shadow:none; }
+    .enviar-par .sbtn {
+      border-radius:9px 0 0 9px; padding-block:9px; box-shadow:none;
+    }
+    .enviar-par .sbtn:hover:not(:disabled) { transform:none; box-shadow:none; }
+    /* `.enviar-par .sbtn-flecha` y no `.sbtn-flecha` a secas: la regla de
+       arriba es `.enviar-par .sbtn`, que lleva dos clases y le gana a una.
+       Con una sola, la flecha salía redondeada por el lado de dentro y
+       cuadrada por fuera, al revés de lo que toca. */
+    .enviar-par .sbtn-flecha {
+      border-radius:0 9px 9px 0; padding:6px 11px; font-size:.62rem;
+      min-width:34px; border-left:1px solid rgba(255,255,255,0.3);
+      transition:filter .15s;
+    }
+    /* La flecha gira al abrir: enseña que lo de arriba se cierra con ella
+       misma, sin necesidad de otro icono. */
+    .sbtn-flecha span { display:block; transition:transform .18s ease; }
+    .sbtn-flecha[aria-expanded="true"] span { transform:rotate(180deg); }
+    .sbtn-flecha[aria-expanded="true"] { filter:brightness(1.12); }
     /* No es un panel: es OTRO BOTÓN, del mismo azul, pegado encima del par.
        Idea de Jose: «que parezca otro botón del mismo color, y el texto un
        poco más pequeño debajo del nombre». Una caja grande y oscura encima
@@ -1091,11 +1110,17 @@
       cursor:pointer;
     }
     #replay-overlay.activo { display:flex; animation:aparecer 0.3s ease; }
+    /* `pointer-events` vuelve a estar: antes daba igual quién recibiera el
+       toque porque todo hacía lo mismo. Ahora tocar el DIBUJO y tocar
+       FUERA son dos cosas distintas, así que el lienzo tiene que poder
+       decir que el toque fue suyo. */
     #replay-canvas {
       border-radius:8px; touch-action:none;
       box-shadow:0 0 0 1px var(--border),0 20px 60px rgba(0,0,0,0.5);
-      pointer-events:none;
     }
+    /* El enlace cuando el dibujo es privado: se ve, se puede pulsar, y al
+       pulsarlo dice por qué no. Apagado, no ausente. */
+    .replay-btn.bloqueado { opacity:.45; }
     /* Arriba a la derecha, lejos del pulgar que va a tocar el dibujo para
        responder: un botón ahí abajo se pulsaría sin querer. */
     #replay-botones {
@@ -1903,8 +1928,8 @@
           <span class="clabel" id="strip-label">Enviar a <span id="sel-count" style="color:var(--accent2)"></span></span>
           <div class="enviar-par">
             <button class="sbtn" id="enviar-btn" disabled>Enviar ✉️</button>
-            <button class="sbtn sbtn-flecha" id="enviar-mas"
-                    aria-haspopup="true" aria-expanded="false">▲</button>
+            <button class="sbtn sbtn-flecha" id="enviar-mas" disabled
+                    aria-haspopup="true" aria-expanded="false"><span>▲</span></button>
             <div id="enviar-menu" hidden>
               <button class="sbtn sbtn-privado" id="enviar-privado-op">
                 <span id="enviar-privado-tit"></span>
@@ -2455,7 +2480,8 @@ const I18N = {
     lbl_aviso_comp: 'Avisarme si comparten mi dibujo',
     lbl_aviso_comp_sub: 'Solo cuando saquen un enlace público de él',
     visor_privado: 'Este dibujo es privado. Solo lo pueden ver quien lo envió y quien lo recibió.',
-    replay_pista: 'Toca el dibujo para responder',
+    replay_pista: 'Toca el dibujo para responder · fuera, para repetirlo',
+    priv_no_compartir: 'Es privado: no se puede compartir',
     replay_compartir: 'Compartir este dibujo',
     replay_cerrar: 'Cerrar sin responder',
     enlace_creando: 'Creando el enlace…',
@@ -2708,7 +2734,8 @@ const I18N = {
     lbl_aviso_comp: 'Tell me if someone shares my drawing',
     lbl_aviso_comp_sub: 'Only when they make a public link out of it',
     visor_privado: 'This drawing is private. Only the person who sent it and the person who got it can see it.',
-    replay_pista: 'Tap the drawing to reply',
+    replay_pista: 'Tap the drawing to reply · outside, to play it again',
+    priv_no_compartir: 'This one is private: it cannot be shared',
     replay_compartir: 'Share this drawing',
     replay_cerrar: 'Close without replying',
     enlace_creando: 'Making the link…',
@@ -6500,7 +6527,27 @@ function cerrarMenuEnviar() {
   if (enviarMas) enviarMas.setAttribute('aria-expanded', 'false');
 }
 
+/* LA FLECHA SE APAGA Y SE ENCIENDE CON ENVIAR.
+
+   Jose: «la flecha debe estar desactivada igual que el botón Send; solo se
+   activa al seleccionar a alguien». Tenía razón y además era lo que las
+   hacía parecer dos botones sueltos en vez de uno partido: una apagada y
+   gris al lado de otra encendida y azul.
+
+   Se copia el estado en vez de tocarlo a mano porque `enviarBtn.disabled`
+   se escribe desde OCHO sitios distintos —al elegir a alguien, al enviar,
+   al entrar en modo respuesta, al salir…—. Ir a ponerle la misma línea a
+   los ocho es justo como se queda uno de ellos sin actualizar el día que
+   se añade el noveno. Así no hay nada que recordar. */
 if (enviarMas) {
+  const copiarEstado = () => {
+    enviarMas.disabled = enviarBtn.disabled;
+    if (enviarBtn.disabled) cerrarMenuEnviar();
+  };
+  new MutationObserver(copiarEstado)
+    .observe(enviarBtn, { attributes: true, attributeFilter: ['disabled'] });
+  copiarEstado();
+
   enviarMas.addEventListener('click', e => {
     e.stopPropagation();
     const abierto = !enviarMenu.hidden;
@@ -7457,10 +7504,22 @@ function iniciarReplayInbox(msg) {
   const btnComp = document.getElementById('replay-compartir');
   const btnCerr = document.getElementById('replay-cerrar');
 
-  btnComp.hidden   = !puedeCompartirse(msg);
-  btnComp.disabled = false;
-  btnComp.title    = t('replay_compartir');
-  btnCerr.title    = t('replay_cerrar');
+  /* EL BOTÓN DEL ENLACE SE QUEDA, APAGADO.
+
+     Jose: «quiero que el icono del link aparezca pero desactivado y con el
+     candado encima, para que el usuario no se pregunte por qué no está el
+     botón». Tiene razón: un botón que desaparece no explica nada, y quien
+     lo vio una vez en otro dibujo se queda pensando que algo falla.
+
+     Se puede pulsar aunque esté apagado, y entonces DICE por qué. Un botón
+     muerto de verdad —`disabled`— no contesta a nada: el navegador se come
+     el toque y la persona se queda igual de perdida. */
+  const sePuede = puedeCompartirse(msg);
+  btnComp.hidden = false;
+  btnComp.classList.toggle('bloqueado', !sePuede);
+  btnComp.textContent = sePuede ? '🔗' : '🔒';
+  btnComp.title = sePuede ? t('replay_compartir') : t('priv_sub');
+  btnCerr.title = t('replay_cerrar');
   pista.textContent = t('replay_pista');
   botones.hidden = false;
   pista.hidden   = false;
@@ -7480,17 +7539,41 @@ function iniciarReplayInbox(msg) {
     }
   }
 
-  /* R-a — EL TOQUE EN UN BOTÓN NO ES UN TOQUE EN LA PANTALLA.
-     Sin esto, pulsar compartir cerraría el replay y borraría el dibujo
-     antes de que diera tiempo a compartirlo. Y el `once` de antes tampoco
-     valía: lo habría gastado el primer botón que pulsaras. */
+  /* QUÉ HACE CADA TOQUE.
+
+     Idea de Jose: «¿qué tal si solo al tocar el canvas se cambia para
+     responder? Si tocamos fuera, no pasa nada, o le hace replay al dibujo
+     para verlo desde el principio».
+
+     Es mejor que lo de antes, donde CUALQUIER toque respondía y borraba el
+     dibujo: un roce al borde de la pantalla te lo tiraba. Ahora:
+
+       en el dibujo ..... responder. Es la acción, y está donde la acción.
+       fuera ............ repetirlo desde el principio. Lo que más se
+                          quiere cuando algo dura seis segundos es verlo
+                          otra vez, y así ese espacio deja de ser un sitio
+                          donde perder el dibujo por un roce.
+       en un botón ...... lo suyo, y nada más (R-a).
+
+     Volver a lanzarlo es barato: los trazos ya están aquí, no se baja
+     nada. */
   _onToqueReplay = e => {
     if (e.target.closest('#replay-botones')) return;
-    responder();
+    if (e.target.closest('#replay-canvas')) { responder(); return; }
+    repetirReplay();
   };
   overlay.addEventListener('pointerdown', _onToqueReplay);
 
-  btnComp.onclick = () => compartirDibujoRecibido(msg, btnComp);
+  function repetirReplay() {
+    replayTimers.forEach(t => clearTimeout(t));
+    replayTimers = [];
+    reproducirLoop(msg.strokes, rc, rctx, cssW, cssH);
+  }
+
+  btnComp.onclick = () => {
+    if (!sePuede) { toast('🔒 ' + t('priv_no_compartir')); return; }
+    compartirDibujoRecibido(msg, btnComp);
+  };
   btnCerr.onclick = () => cerrarReplay();
 
   reproducirLoop(msg.strokes, rc, rctx, cssW, cssH);
