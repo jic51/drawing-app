@@ -210,7 +210,7 @@ garantizan. Antes de escribir algo parecido a una de estas, úsala.
 | Archivo | Líneas | Qué es |
 |---|---|---|
 | `index.html` | 2153 | La landing |
-| `functions/index.js` | 864 | Las 5 funciones de servidor |
+| `functions/index.js` | 988 | Las 5 funciones de servidor |
 | `firestore.rules` | 432 | Quién puede leer y escribir qué |
 | `sw.js` / `app/sw.js` | — | Los dos service workers (SW1: hay que unificarlos) |
 
@@ -218,13 +218,14 @@ garantizan. Antes de escribir algo parecido a una de estas, úsala.
 
 | Función | Línea | Cuándo se dispara |
 |---|---|---|
-| `sendSketchNotification` | 90 | `onDocumentCreated` |
-| `contarEnvio` | 174 | `onDocumentCreated` |
-| `avisarCompartido` | 202 | `onDocumentCreated` |
-| `notifySketchViewed` | 249 | `onDocumentUpdated` |
-| `emparejarConCreador` | 335 | `onDocumentCreated` |
-| `avisoDiario` | 483 | `onSchedule` |
-| `correoBienvenida` | 780 | `onDocumentCreated` |
+| `sendSketchNotification` | 91 | `onDocumentCreated` |
+| `contarEnvio` | 175 | `onDocumentCreated` |
+| `avisarCompartido` | 203 | `onDocumentCreated` |
+| `notifySketchViewed` | 250 | `onDocumentUpdated` |
+| `emparejarConCreador` | 336 | `onDocumentCreated` |
+| `avisoDiario` | 484 | `onSchedule` |
+| `panelAdmin` | 615 | `onCall` |
+| `correoBienvenida` | 904 | `onDocumentCreated` |
 
 ---
 
@@ -253,6 +254,7 @@ garantizan. Antes de escribir algo parecido a una de estas, úsala.
 | `test-notice.js` | Prueba: el aviso flotante y el "vieron tu dibujo".     Lo que vigila, que es lo fácil de r |
 | `test-notifications.js` | Prueba: el flujo de avisos, sobre todo en iOS.    Safari de iOS solo abre el diálogo de pe |
 | `test-offline-notice.js` | Prueba: el aviso de "sin conexión".    - Con red no se ve NI ocupa espacio (ni una línea d |
+| `test-panel.js` | El panel de administración. |
 | `test-pregunta-diaria.js` | La pregunta del día: el posicionamiento, convertido en prueba. |
 | `test-pregunta-global.js` | Prueba: la pregunta del día es LA MISMA para todo el mundo.     El 2026-11-18 el reto pasó |
 | `test-presence.js` | Prueba: el punto de conectado y el emparejado con el creador.     El punto tiene TRES esta |

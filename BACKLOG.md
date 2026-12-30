@@ -33,6 +33,89 @@ menos código.
 
 ---
 
+## 📝 Anotado el 2026-12-30 (noche) — CINCO COSAS DE JOSE, SIN HACER
+
+### 1. El numerito del icono siempre dice «1»
+
+Con 4 mensajes dice 1. Con 0 mensajes dice 1. En la app, el contador de la
+bandeja sí marca 4 bien (se ve en su captura), así que **el dato está bien
+y lo que falla es el icono**.
+
+Dos candidatos, y hay que **medir cuál antes de tocar nada**:
+
+- **El lanzador de Android.** Muchos no saben pintar un número sobre el
+  icono de una app web instalada y ponen un punto, o un «1» fijo, llame
+  `setAppBadge(4)` o `setAppBadge(1)`. Si es esto, no hay nada que
+  arreglar en el código. **Cómo saberlo:** llamar a `navigator.setAppBadge(7)`
+  a mano desde la consola del móvil. Si sigue poniendo 1, es el lanzador.
+- **`pendientes` del servidor.** Lo manda `contarPendientes`, que necesita
+  un índice compuesto (`to` + `viewed`). Si falta, devuelve 0 y el service
+  worker cae al recuento de avisos. **Cómo saberlo:** en los registros de
+  la función, ver qué número sale.
+
+Y hay un tercero: cuando no hay ninguno, `clearAppBadge()` se llama al
+abrir la app (`app/sketchsendv14.html:7070`). Si el icono sigue con el 1
+después de abrir y cerrar, el que no borra es el lanzador.
+
+### 2. El logo saca de la app e invita al navegador
+
+El logo de la cabecera (`app/sketchsendv14.html:1840`) y el enlace «Sitio
+web» de Ajustes (línea 2265) llevan los dos:
+
+```html
+href="../" target="_blank" rel="noopener"
+```
+
+`target="_blank"` desde una app instalada significa **abrir el navegador**,
+y de ahí no se vuelve. No es un fallo raro: es lo que ese atributo hace.
+
+Lo que hay que decidir, porque son dos cosas distintas:
+
+- **El logo de la cabecera**: dentro de la app no debería llevar a ningún
+  sitio. Lo natural es que no sea un enlace, o que vuelva al lienzo.
+- **«Sitio web» en Ajustes**: ahí sí tiene sentido salir — es el único
+  enlace que de verdad apunta fuera. Pero conviene avisar, o al menos que
+  no parezca que la app se rompió.
+
+### 3. Un botón para mandarle a todos, solo para Jose
+
+Un clic y el dibujo va a toda su lista. Solo su cuenta lo ve — ahora que
+ser administrador es una marca en la cuenta, es fácil: el botón aparece si
+`admin` está puesta.
+
+**Ojo con dos cosas:** son N escrituras, no una (una por persona), y hay
+que decir a cuántos va ANTES de mandarlo, no después.
+
+### 4. Las notificaciones no dicen nada
+
+Jose: «todas las notificaciones son iguales y no dicen nada diferente».
+Su captura: «SketchSend — Tienes un nuevo dibujo ✏️».
+
+Y es verdad, pero el motivo no es el que parece: **la función SÍ manda el
+nombre** (`${fromName} te envió un dibujo ✏️`). Lo que pasa es que el
+service worker arma su propio título al agrupar, y el texto que se ve sale
+de ahí. Hay que mirar `app/sw.js`, no las funciones.
+
+Lo que quiere:
+
+| | |
+|---|---|
+| Un dibujo | «@jose te envió un dibujo — ve a verlo» |
+| El aviso diario | «Pregunta de hoy: *‹la pregunta›* — corre a dibujarla» |
+
+**Lo segundo lo descartamos en su día y ya no vale el motivo.** Decía que
+meter la pregunta obligaría a duplicar las 60 en `functions/`, y eso dejó
+de ser cierto: `scripts/preparar-functions.js` ya copia `retos.js` ahí en
+cada despliegue. El segundo motivo —«contar la pregunta quita el motivo de
+abrir»— sigue siendo discutible, pero es Jose quien decide y la pide.
+
+### 5. Y de paso
+
+Que los avisos lleven el dibujo dentro, o al menos la miniatura. Android lo
+admite (`image` en la notificación) y es lo que haría que se abrieran.
+
+---
+
 ## ✅ HECHO EL 2026-12-30 — un precipicio en la forma del lienzo
 
 Salió al subir seis píxeles los botones de enviar: en un teléfono de

@@ -11,6 +11,7 @@ const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 const { getAuth } = require('firebase-admin/auth');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
 
 initializeApp();
 
@@ -585,6 +586,129 @@ async function recontarLanding(db) {
   }
 }
 
+
+/* ══════════════════════════════════════════════════════
+   EL PANEL — TODO LO DE LA APP, EN UN SITIO
+   ────────────────────────────────────────────────────
+   Jose: «si necesito información de algún usuario debo tenerla a la mano y
+   en dónde está toda la información, pero ahora ya no la tengo… ¿cómo
+   puedo tener un dashboard donde vea y pueda manejar toda la información
+   de toda la app?».
+
+   POR QUÉ ESTO ES UNA FUNCIÓN Y NO UNA CONSULTA DESDE LA PÁGINA.
+
+   El correo ya no está en Firestore —vive en Authentication, que es su
+   sitio— y Authentication NO se puede listar desde un navegador, por
+   diseño: haría falta una clave de administrador, y una clave de
+   administrador en una página web es una clave regalada.
+
+   Aquí sí se puede, porque el servidor va con permisos de administrador y
+   nunca sale de Google. La página pide, esto contesta, y la clave no
+   existe en ningún sitio que alguien pueda abrir.
+
+   SOLO CONTESTA A QUIEN LLEVA LA MARCA. La misma que miran las reglas, la
+   que pone `scripts/hacer-admin.js`. Sin ella, no hay panel.
+
+   Solo LEE. No borra, no cambia, no manda nada. Un panel que además
+   actúa se decide aparte, con cuidado, y se mira dos veces.
+══════════════════════════════════════════════════════ */
+exports.panelAdmin = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth || request.auth.token.admin !== true) {
+    throw new HttpsError('permission-denied', 'Esta función es solo para administradores.');
+  }
+
+  const db = getFirestore();
+  const [usuarios, amistades, dibujos, enviados] = await Promise.all([
+    db.collection('users').get(),
+    db.collection('friendships').get(),
+    db.collection('sketches').select('from', 'to', 'viewed', 'privado', 'createdAt').get(),
+    db.collection('enviados').select('de', 'viewed', 'compartido').get(),
+  ]);
+
+  /* Los correos, de Authentication. En tandas de mil, que es el máximo. */
+  const correo = new Map(), entro = new Map();
+  try {
+    let pagina = await getAuth().listUsers(1000);
+    for (;;) {
+      for (const u of pagina.users) {
+        correo.set(u.uid, u.email || '');
+        entro.set(u.uid, u.metadata && u.metadata.lastSignInTime || '');
+      }
+      if (!pagina.pageToken) break;
+      pagina = await getAuth().listUsers(1000, pagina.pageToken);
+    }
+  } catch (e) {
+    console.error('panelAdmin/auth:', e.message);
+  }
+
+  /* Amigos aceptados de cada uno. */
+  const amigos = new Map();
+  let pendientes = 0;
+  amistades.forEach(d => {
+    const x = d.data() || {};
+    const u = Array.isArray(x.users) ? x.users : [];
+    if (u.length !== 2) return;
+    if (x.status !== 'accepted') { if (x.status === 'pendiente') pendientes++; return; }
+    for (const [a, b] of [[u[0], u[1]], [u[1], u[0]]]) {
+      if (!amigos.has(a)) amigos.set(a, new Set());
+      amigos.get(a).add(b);
+    }
+  });
+
+  /* Dibujos: cuántos mandó y cuántos tiene sin abrir cada uno. */
+  const mando = new Map(), sinAbrir = new Map();
+  let publicos = 0, privados = 0;
+  const mas = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+  dibujos.forEach(d => {
+    const x = d.data() || {};
+    if (x.to === 'publico') { publicos++; return; }
+    if (x.privado === true) privados++;
+    if (x.from) mas(mando, x.from);
+    if (x.to && x.viewed !== true) mas(sinAbrir, x.to);
+  });
+
+  let vistos = 0, compartidos = 0;
+  enviados.forEach(d => {
+    const x = d.data() || {};
+    if (x.viewed) vistos++;
+    if (x.compartido) compartidos++;
+  });
+
+  const gente = usuarios.docs.map(d => {
+    const x = d.data() || {};
+    return {
+      uid: d.id,
+      usuario: x.username || '',
+      nombre: x.displayName || '',
+      foto: x.photoURL || '',
+      correo: correo.get(d.id) || '',
+      zona: x.zona || '',
+      creada: x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : 0,
+      vistoAlFinal: x.lastSeen && x.lastSeen.toMillis ? x.lastSeen.toMillis() : 0,
+      entroAlFinal: entro.get(d.id) || '',
+      amigos: (amigos.get(d.id) || new Set()).size,
+      mando: mando.get(d.id) || 0,
+      sinAbrir: sinAbrir.get(d.id) || 0,
+      /* Sin cuenta en Authentication = cuenta a medio borrar. */
+      huerfana: !correo.has(d.id),
+    };
+  }).sort((a, b) => b.vistoAlFinal - a.vistoAlFinal);
+
+  return {
+    cuando: Date.now(),
+    gente,
+    totales: {
+      cuentas: usuarios.size,
+      amistades: amistades.size,
+      amistadesPendientes: pendientes,
+      dibujosVivos: dibujos.size,
+      copiasPublicas: publicos,
+      privados,
+      enviadosVistos: vistos,
+      enviadosCompartidos: compartidos,
+    },
+  };
+});
 
 /* ══════════════════════════════════════════════════════
    EL CORREO DE BIENVENIDA

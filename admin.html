@@ -28,6 +28,31 @@
     vertical-align:middle;
   }
   .ayuda { color:var(--muted); font-size:.82rem; margin-bottom:14px; }
+  .totales { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:10px; }
+  .totales .dato {
+    background:var(--surface); border:1px solid var(--border); border-radius:10px;
+    padding:9px 13px; min-width:104px;
+  }
+  .totales .n { font-size:1.3rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .totales .q { font-size:.7rem; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  .filtro {
+    display:block; margin-top:8px; width:100%; max-width:340px;
+    background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    color:var(--text); font:inherit; font-size:.85rem; padding:7px 10px;
+  }
+  .tabla-caja { overflow-x:auto; border:1px solid var(--border); border-radius:12px; }
+  table.gente { border-collapse:collapse; width:100%; font-size:.82rem; }
+  table.gente th, table.gente td { padding:8px 11px; text-align:left; white-space:nowrap; }
+  table.gente th {
+    font-size:.68rem; text-transform:uppercase; letter-spacing:.07em; color:var(--muted);
+    background:var(--surface2); position:sticky; top:0;
+  }
+  table.gente tr + tr td { border-top:1px solid var(--border); }
+  table.gente td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  table.gente .correo { color:var(--muted); user-select:all; }
+  table.gente .cero { color:var(--muted); }
+  table.gente tr.huerfana td { background:rgba(239,68,68,.08); }
+  .marca-huerfana { color:var(--danger); font-size:.7rem; }
   .rejilla { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
   .ficha {
     background:var(--surface); border:1px solid var(--border); border-radius:12px;
@@ -97,6 +122,18 @@ Para publicar uno, copia su ID y pon <code>approved</code> en <code>true</code> 
 <div class="rejilla" id="opiniones"><div class="vacio">Cargando…</div></div>
 
 <h2>Dibujo denunciado</h2>
+<h2>La app de un vistazo</h2>
+<div class="ayuda">Lo lee la función <code>panelAdmin</code>, que es la única
+que puede ver los correos: viven en Authentication, y Authentication no se
+puede listar desde un navegador sin regalar una clave de administrador.</div>
+<div id="totales" class="totales"><div class="vacio">Cargando…</div></div>
+
+<h2>Personas <span class="cuenta" id="n-gente">…</span></h2>
+<div class="ayuda">Ordenadas por quién estuvo aquí hace menos.
+<input id="filtro" class="filtro" placeholder="filtrar por @usuario, nombre o correo"></div>
+<div id="gente"></div>
+
+<h2>Dibujo denunciado</h2>
 <div class="ayuda">Pega el ID del dibujo o el enlace entero del visor
 (<code>…?view=ID</code>). El ID viene en el campo <code>refId</code> de la denuncia.</div>
 <div class="buscador">
@@ -113,6 +150,7 @@ Para publicar uno, copia su ID y pon <code>approved</code> en <code>true</code> 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-functions-compat.js"></script>
 <script>
 /* Misma configuración que la app. Es pública por diseño: lo que protege los
    datos son las reglas de Firestore, no esconder estas claves. */
@@ -126,6 +164,7 @@ firebase.initializeApp({
 });
 const db = firebase.firestore();
 const auth = firebase.auth();
+const fns = firebase.app().functions('us-central1');
 
 /* ══ QUIÉN PUEDE ENTRAR AQUÍ ══
    Antes: cualquiera. Es un archivo del sitio público, y el `noindex` evita
@@ -139,9 +178,15 @@ const auth = firebase.auth();
      pública por las reglas de Firestore, así que quien sepa usar la API
      los ve igual. Esta puerta es de la PÁGINA, no de los datos.
 
-   Se comprueba por @usuario y no por un identificador escrito a mano, igual
-   que el emparejado con el creador. */
-const USUARIO_ADMIN = 'jose';
+   CAMBIO: se mira la MARCA de administrador de la cuenta, la misma que
+   miran las reglas de Firestore y que pone `scripts/hacer-admin.js`. Antes
+   se comparaba el @usuario con uno escrito aquí, y eso tenía dos pegas: si
+   alguien se ponía ese @usuario la puerta se abría —nada lo impedía hasta
+   que el nombre pasó a ser único de verdad—, y había que editar este
+   archivo para dar permiso a alguien más.
+
+   Ahora es el mismo permiso en los tres sitios: la página, las reglas y la
+   función del panel. Uno solo que quitar o dar. */
 
 function pantallaEntrada(mensaje, conBoton) {
   const puerta = document.getElementById('puerta');
@@ -171,10 +216,15 @@ function pantallaEntrada(mensaje, conBoton) {
 auth.onAuthStateChanged(async user => {
   if (!user) { pantallaEntrada('Esta página es privada.', true); return; }
   try {
-    const d = await db.collection('users').doc(user.uid).get();
-    const quien = d.exists ? (d.data().username || '').toLowerCase() : '';
-    if (quien !== USUARIO_ADMIN) {
-      pantallaEntrada('Tu cuenta (@' + (quien || '?') + ') no puede entrar aquí.', false);
+    /* `true` fuerza renovar el token: si la marca se acaba de poner, el
+       token que hay en el navegador es anterior y no la lleva. Sin esto
+       habría que salir y volver a entrar, y parecería que no funcionó. */
+    const t = await user.getIdTokenResult(true);
+    if (t.claims.admin !== true) {
+      pantallaEntrada(
+        'Esta cuenta no tiene la marca de administrador.\n\n'
+        + 'Se pone una vez, desde tu ordenador:\n'
+        + 'node scripts/hacer-admin.js --clave <...> --usuario jose --hazlo', false);
       return;
     }
   } catch (e) {
@@ -185,6 +235,7 @@ auth.onAuthStateChanged(async user => {
   document.getElementById('panel').hidden = false;
   MI_UID = user.uid;
   arrancarModeracion();
+  cargarPanel();
 });
 
 /* Se guarda para poder enseñártelo si las denuncias salen denegadas: la
@@ -372,3 +423,103 @@ db.collection('_reports').orderBy('createdAt', 'desc').limit(40).get()
 </script>
 </body>
 </html>
+
+<script>
+/* ══════════════════════════════════════════════════════
+   EL PANEL — TODO LO DE LA APP, EN UN SITIO
+   ────────────────────────────────────────────────────
+   Jose: «si necesito información de algún usuario debo tenerla a la mano y
+   en dónde está toda la información».
+
+   Los correos no están en Firestore: viven en Authentication, que es su
+   sitio, y desde un navegador no se puede listar — haría falta una clave de
+   administrador, y una clave de administrador en una página web es una
+   clave regalada. Por eso lo reúne la función `panelAdmin`, que va con
+   permisos de administrador y nunca sale de Google.
+
+   Esto SOLO LEE. No borra, no cambia, no manda nada.
+══════════════════════════════════════════════════════ */
+let GENTE = [];
+
+const _esc = v => String(v == null ? '' : v)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+/* Hace cuánto, en palabras. Un sello de fecha no dice nada de un vistazo;
+   «hace 3 d» sí. */
+function hace(ms) {
+  if (!ms) return '—';
+  const s = Math.max(0, Date.now() - ms) / 1000;
+  if (s < 90) return 'ahora';
+  if (s < 5400) return Math.round(s / 60) + ' min';
+  if (s < 172800) return Math.round(s / 3600) + ' h';
+  return Math.round(s / 86400) + ' d';
+}
+
+async function cargarPanel() {
+  const caja = document.getElementById('totales');
+  try {
+    const r = await fns.httpsCallable('panelAdmin')();
+    GENTE = r.data.gente || [];
+    pintarTotales(r.data.totales || {});
+    pintarGente();
+  } catch (e) {
+    caja.innerHTML = '<div class="vacio">No se pudo cargar: ' + _esc(e.message)
+      + '<br><br>Si dice que la función no existe, falta desplegarla:'
+      + ' <code>firebase deploy --only functions</code></div>';
+    document.getElementById('n-gente').textContent = '—';
+  }
+}
+
+function pintarTotales(t) {
+  const filas = [
+    ['Cuentas', t.cuentas],
+    ['Amistades', t.amistades],
+    ['Sin aceptar', t.amistadesPendientes],
+    ['Dibujos vivos', t.dibujosVivos],
+    ['Privados', t.privados],
+    ['Enlaces públicos', t.copiasPublicas],
+    ['Vistos', t.enviadosVistos],
+    ['Compartidos', t.enviadosCompartidos],
+  ];
+  document.getElementById('totales').innerHTML = filas.map(([q, n]) =>
+    '<div class="dato"><div class="n">' + (n == null ? '—' : n)
+    + '</div><div class="q">' + _esc(q) + '</div></div>').join('');
+}
+
+function pintarGente() {
+  const txt = (document.getElementById('filtro').value || '').trim().toLowerCase();
+  const lista = !txt ? GENTE : GENTE.filter(p =>
+    (p.usuario + ' ' + p.nombre + ' ' + p.correo).toLowerCase().includes(txt));
+
+  document.getElementById('n-gente').textContent = lista.length === GENTE.length
+    ? GENTE.length : lista.length + ' de ' + GENTE.length;
+
+  if (!lista.length) {
+    document.getElementById('gente').innerHTML = '<div class="vacio">Nadie coincide.</div>';
+    return;
+  }
+
+  const num = n => '<td class="n' + (n ? '' : ' cero') + '">' + (n || '0') + '</td>';
+  const filas = lista.map(p =>
+    '<tr' + (p.huerfana ? ' class="huerfana"' : '') + '>'
+    + '<td><strong>@' + _esc(p.usuario || '?') + '</strong>'
+      + (p.huerfana ? ' <span class="marca-huerfana">sin cuenta</span>' : '') + '</td>'
+    + '<td>' + _esc(p.nombre || '—') + '</td>'
+    + '<td class="correo">' + _esc(p.correo || '—') + '</td>'
+    + num(p.amigos) + num(p.mando) + num(p.sinAbrir)
+    + '<td>' + _esc(hace(p.vistoAlFinal)) + '</td>'
+    + '<td>' + _esc(hace(p.creada)) + '</td>'
+    + '<td>' + _esc(p.zona || '—') + '</td>'
+    + '</tr>').join('');
+
+  document.getElementById('gente').innerHTML =
+    '<div class="tabla-caja"><table class="gente"><thead><tr>'
+    + '<th>@usuario</th><th>Nombre</th><th>Correo</th>'
+    + '<th>Amigos</th><th>Mandó</th><th>Sin abrir</th>'
+    + '<th>Última vez</th><th>Se hizo</th><th>Zona</th>'
+    + '</tr></thead><tbody>' + filas + '</tbody></table></div>';
+}
+
+document.getElementById('filtro').addEventListener('input', pintarGente);
+</script>
