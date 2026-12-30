@@ -232,6 +232,22 @@ const FALSO = `
   chk(/collection\('apodos'\)\.doc\(k\)\.delete\(\)/.test(APP),
       'y suelta sus apodos, para que su @usuario vuelva a estar libre');
 
+  /* ── 8. E1, paso 1: el informe NO puede escribir ─────────────────
+     Jose, sobre exigir la amistad en las reglas: «si sale mal, la gente
+     deja de verse entre sí. Hay que impedir que eso pase». Por eso el
+     primer paso es solo mirar, y esto vigila que siga siendo solo mirar.
+     Un informe que un día empiece a «arreglar» cosas por su cuenta es
+     exactamente lo que no queremos. */
+  const INFORME = fs.readFileSync(path.join(__dirname, 'scripts/informe-amistades.js'), 'utf8');
+  const escrituras = INFORME.match(/(collection|doc)\([^)]*\)[^;]*\.(set|update|delete|add)\(/g) || [];
+  chk(escrituras.length === 0,
+      'E1 · el informe de amistades no escribe NADA en Firestore', escrituras);
+  const llamadas = (INFORME.match(/db\.[a-zA-Z]+/g) || []);
+  chk(llamadas.every(l => l === 'db.collection'),
+      'y lo único que toca de la base de datos es leer colecciones', [...new Set(llamadas)]);
+  chk(/\.select\('from', 'to'\)/.test(INFORME),
+      'de los dibujos se trae solo dos campos, no los trazos de todos');
+
   const propios = erroresDeLaApp(errs);
   if (propios.length) chk(false, 'sin errores de la app', propios);
   else chk(true, 'sin errores de la app');
