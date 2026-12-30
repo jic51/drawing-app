@@ -101,6 +101,37 @@
     border-radius:8px; padding:9px 11px; color:var(--text); font-family:inherit; font-size:.85rem;
   }
   .buscador button { padding:9px 16px; font-size:.82rem; }
+
+  /* Lo que borra o sale de la app se ve distinto ANTES de pulsarlo.
+     Un botón que borra una cuenta no puede parecerse a uno que filtra. */
+  button.peligro { border-color:var(--danger); color:#fca5a5; }
+  button.peligro:hover { border-color:var(--danger); background:rgba(239,68,68,.14); }
+  table.gente td.acciones { white-space:nowrap; }
+  table.gente td.acciones button { margin-right:5px; }
+  /* El diálogo de confirmación. Es el único sitio de la página donde se
+     escribe algo que luego no se puede deshacer, así que ocupa la pantalla
+     entera: que no se pulse sin querer de camino a otra cosa. */
+  #confirma { position:fixed; inset:0; background:rgba(0,0,0,.72);
+    display:flex; align-items:center; justify-content:center; padding:20px; z-index:50; }
+  #confirma[hidden] { display:none; }
+  #confirma .caja {
+    background:var(--surface); border:1px solid var(--border); border-radius:14px;
+    padding:20px 22px; width:420px; max-width:100%;
+  }
+  #confirma h3 { font-size:1rem; margin-bottom:8px; }
+  #confirma p { font-size:.85rem; color:var(--muted); margin-bottom:12px; }
+  #confirma input {
+    width:100%; background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; padding:9px 11px; color:var(--text);
+    font-family:inherit; font-size:.9rem; margin-bottom:12px;
+  }
+  #confirma .botones { display:flex; gap:8px; justify-content:flex-end; }
+  #confirma .error { color:var(--danger); font-size:.8rem; margin-bottom:10px; }
+  table.registro { border-collapse:collapse; width:100%; font-size:.8rem; }
+  table.registro td { padding:7px 11px; vertical-align:top; }
+  table.registro tr + tr td { border-top:1px solid var(--border); }
+  table.registro .accion { font-weight:600; white-space:nowrap; }
+  table.registro .cuando, table.registro .sobre { color:var(--muted); white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -113,9 +144,9 @@
 <div id="puerta"></div>
 <div id="panel" hidden>
 
-<h1>Moderar SketchSend</h1>
-<div class="sub">Lo que está esperando aprobación, pintado. La consola de Firebase
-guarda los trazos como una lista de números, así que ahí no se puede ver nada.</div>
+<h1>SketchSend — el panel</h1>
+<div class="sub">Todo lo que hace la app, y lo que se puede hacer con ello.
+Lo que borra o sale de la app pregunta antes, y queda apuntado abajo.</div>
 
 <h2>Dibujos pendientes <span class="cuenta" id="n-dibujos">…</span></h2>
 <div class="ayuda">Son los de <code>landing_gallery</code> con <code>approved: false</code>.
@@ -126,7 +157,6 @@ Para publicar uno, copia su ID y pon <code>approved</code> en <code>true</code> 
 <div class="ayuda">De <code>landing_testimonials</code> con <code>approved: false</code>.</div>
 <div class="rejilla" id="opiniones"><div class="vacio">Cargando…</div></div>
 
-<h2>Dibujo denunciado</h2>
 <h2>La app de un vistazo</h2>
 <div class="ayuda">Lo lee la función <code>panelAdmin</code>, que es la única
 que puede ver los correos: viven en Authentication, y Authentication no se
@@ -150,7 +180,42 @@ puede listar desde un navegador sin regalar una clave de administrador.</div>
 <h2>Lista de denuncias <span class="cuenta" id="n-denuncias">…</span></h2>
 <div id="denuncias"><div class="vacio">Comprobando…</div></div>
 
+<h2>Avisar a todo el mundo</h2>
+<div class="ayuda">Una notificación a todos los que tienen avisos puestos.
+Quien apagó el aviso diario en Ajustes queda fuera: no hay una segunda
+preferencia, así que apagarlo tiene que querer decir apagarlo.
+<strong>Esto no se puede deshacer</strong> — un aviso mandado ya está en el
+teléfono de todos.</div>
+<div class="buscador" style="flex-direction:column;align-items:stretch;max-width:520px;">
+  <input id="aviso-titulo" maxlength="60" placeholder="Título (hasta 60 letras)">
+  <input id="aviso-cuerpo" maxlength="160" placeholder="Texto (hasta 160 letras)">
+  <div style="display:flex;gap:8px;align-items:center;">
+    <button id="aviso-btn" class="peligro">Mandarlo a todos</button>
+    <span id="aviso-estado" class="sub" style="margin:0;"></span>
+  </div>
+</div>
+
+<h2>Lo que se ha hecho <span class="cuenta" id="n-registro">…</span></h2>
+<div class="ayuda">Cada borrado, cada marca y cada aviso queda apuntado en
+<code>admin_log</code>. Lo escribe el servidor y está cerrado a todo el mundo,
+administradores incluidos: un registro que se pueda borrar no protege nada.</div>
+<div id="registro"><div class="vacio">Cargando…</div></div>
+
 </div><!-- /#panel -->
+
+<!-- Nace oculto en el HTML, igual que el panel. -->
+<div id="confirma" hidden>
+  <div class="caja">
+    <h3 id="confirma-tit">¿Seguro?</h3>
+    <p id="confirma-txt"></p>
+    <input id="confirma-inp" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="error" id="confirma-err" hidden></div>
+    <div class="botones">
+      <button id="confirma-no">Cancelar</button>
+      <button id="confirma-si" class="peligro">Sí, hazlo</button>
+    </div>
+  </div>
+</div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -373,7 +438,30 @@ function verDibujo(entrada) {
       return;
     }
     cont.innerHTML = '';
-    cont.appendChild(fichaDibujo(doc.id, doc.data(), { w: 320, h: 420 }));
+    const ficha = fichaDibujo(doc.id, doc.data(), { w: 320, h: 420 });
+    /* El botón se añade AQUÍ y no dentro de `fichaDibujo`, que también pinta
+       las tarjetas de la galería: esas se aprueban, no se borran. */
+    const pie = ficha.querySelector('.pie');
+    const borrar = document.createElement('button');
+    borrar.type = 'button';
+    borrar.className = 'peligro';
+    borrar.style.marginTop = '8px';
+    borrar.textContent = 'Borrar el dibujo';
+    const estado = document.createElement('div');
+    estado.className = 'cuando'; estado.style.marginTop = '6px';
+    borrar.addEventListener('click', async () => {
+      await preguntar({
+        titulo: 'Borrar este dibujo',
+        texto: 'Desaparece para quien lo recibió y para quien lo mandó. '
+             + 'No se puede deshacer.',
+        botonSi: 'Borrarlo',
+      });
+      borrar.disabled = true;
+      const d = await hacer({ accion: 'borrarDibujo', id: doc.id }, estado);
+      if (!d) borrar.disabled = false;
+    });
+    pie.append(borrar, estado);
+    cont.appendChild(ficha);
   }).catch(e => pintarVacio(cont, 'No se pudo leer: ' + e.message));
 }
 document.getElementById('busca-btn').addEventListener('click',
@@ -426,8 +514,6 @@ db.collection('_reports').orderBy('createdAt', 'desc').limit(40).get()
   });
 }   /* fin de arrancarModeracion */
 </script>
-</body>
-</html>
 
 <script>
 /* ══════════════════════════════════════════════════════
@@ -442,7 +528,8 @@ db.collection('_reports').orderBy('createdAt', 'desc').limit(40).get()
    clave regalada. Por eso lo reúne la función `panelAdmin`, que va con
    permisos de administrador y nunca sale de Google.
 
-   Esto SOLO LEE. No borra, no cambia, no manda nada.
+   `panelAdmin` solo lee. Lo que actúa es `panelAccion`, más abajo, y cada
+   cosa que hace queda apuntada en un registro que nadie puede borrar.
 ══════════════════════════════════════════════════════ */
 let GENTE = [];
 
@@ -468,6 +555,9 @@ async function cargarPanel() {
     GENTE = r.data.gente || [];
     pintarTotales(r.data.totales || {});
     pintarGente();
+    /* Después de `pintarGente`, que es quien deja `GENTE` lista: el
+       registro guarda uids y aquí se convierten en @usuarios. */
+    pintarRegistro(r.data.registro || []);
   } catch (e) {
     caja.innerHTML = '<div class="vacio">No se pudo cargar: ' + _esc(e.message)
       + '<br><br>Si dice que la función no existe, falta desplegarla:'
@@ -518,15 +608,194 @@ function pintarGente() {
     + '<td>' + _esc(hace(p.vistoAlFinal)) + '</td>'
     + '<td>' + _esc(hace(p.creada)) + '</td>'
     + '<td>' + _esc(p.zona || '—') + '</td>'
+    + '<td class="acciones">' + botonesDe(p) + '</td>'
     + '</tr>').join('');
 
   document.getElementById('gente').innerHTML =
     '<div class="tabla-caja"><table class="gente"><thead><tr>'
     + '<th>@usuario</th><th>Nombre</th><th>Correo</th>'
     + '<th>Amigos</th><th>Mandó</th><th>Sin abrir</th>'
-    + '<th>Última vez</th><th>Se hizo</th><th>Zona</th>'
+    + '<th>Última vez</th><th>Se hizo</th><th>Zona</th><th></th>'
     + '</tr></thead><tbody>' + filas + '</tbody></table></div>';
+}
+
+/* Sobre ti mismo no hay botones. Borrarte o quitarte la marca desde aquí
+   te dejaría fuera del panel de un clic, así que la función lo rechaza; y
+   un botón que siempre da error es peor que no tenerlo. */
+function botonesDe(p) {
+  if (p.uid === MI_UID) return '<span class="cero">tú</span>';
+  const b = (que, txt, clase) =>
+    '<button type="button" data-que="' + que + '" data-uid="' + _esc(p.uid) + '"'
+    + (clase ? ' class="' + clase + '"' : '') + '>' + _esc(txt) + '</button>';
+  return b('marca', p.admin ? 'Quitar admin' : 'Hacer admin')
+       + b('borrar', 'Borrar', 'peligro');
+}
+
+/* ══════════════════════════════════════════════════════
+   EL PANEL QUE ACTÚA
+   ────────────────────────────────────────────────────
+   Jose: «no tiene sentido que vea todo pero deba salir de ahí para hacer
+   cosas».
+
+   Lo que decide de verdad está en `panelAccion`, en el servidor: la marca
+   de administrador, el @usuario escrito a mano y la negativa a dejarte
+   fuera a ti mismo. Lo de aquí es la parte que se ve. Si solo estuviera
+   aquí, bastaría con abrir la consola del navegador para saltárselo.
+══════════════════════════════════════════════════════ */
+
+/* Pregunta antes de hacer. `esperado` es lo que hay que escribir para que
+   el botón valga; si no se pasa, basta con pulsar.
+
+   Al cancelar la promesa NO se rechaza: no se resuelve nunca. Así quien la
+   espera simplemente no sigue, y no hace falta un try/catch en cada sitio
+   para distinguir «dijo que no» de «se rompió algo». */
+function preguntar({ titulo, texto, esperado, botonSi }) {
+  return new Promise(resolve => {
+    const caja = document.getElementById('confirma');
+    const inp = document.getElementById('confirma-inp');
+    const err = document.getElementById('confirma-err');
+    document.getElementById('confirma-tit').textContent = titulo;
+    document.getElementById('confirma-txt').textContent = texto;
+    document.getElementById('confirma-si').textContent = botonSi || 'Sí, hazlo';
+    inp.value = '';
+    inp.hidden = !esperado;
+    inp.placeholder = esperado ? 'escribe: ' + esperado : '';
+    err.hidden = true;
+    caja.hidden = false;
+    if (esperado) inp.focus();
+
+    const cerrar = () => {
+      caja.hidden = true;
+      document.getElementById('confirma-si').removeEventListener('click', si);
+      document.getElementById('confirma-no').removeEventListener('click', no);
+      inp.removeEventListener('keydown', tecla);
+      document.removeEventListener('keydown', escape);
+    };
+    const no = () => { cerrar(); };
+    const si = () => {
+      if (esperado) {
+        const escrito = inp.value.trim().replace(/^@/, '');
+        if (escrito.toLowerCase() !== String(esperado).toLowerCase()) {
+          err.textContent = 'No coincide. Hay que escribir «' + esperado + '».';
+          err.hidden = false;
+          return;
+        }
+      }
+      cerrar();
+      resolve(inp.value.trim().replace(/^@/, ''));
+    };
+    const tecla = e => { if (e.key === 'Enter') si(); };
+    const escape = e => { if (e.key === 'Escape') no(); };
+    document.getElementById('confirma-si').addEventListener('click', si);
+    document.getElementById('confirma-no').addEventListener('click', no);
+    inp.addEventListener('keydown', tecla);
+    document.addEventListener('keydown', escape);
+  });
+}
+
+/* Una sola puerta para llamar a la función: así el aviso de «espera» y el
+   error salen igual se pulse donde se pulse. */
+async function hacer(datos, donde) {
+  if (donde) { donde.textContent = 'Haciéndolo…'; }
+  try {
+    const r = await fns.httpsCallable('panelAccion')(datos);
+    const d = r.data || {};
+    if (donde) donde.textContent = '✅ ' + (d.resumen || 'hecho')
+      + (d.aviso ? ' · ' + d.aviso : '');
+    await cargarPanel();
+    return d;
+  } catch (e) {
+    if (donde) donde.textContent = '❌ ' + (e.message || 'no se pudo');
+    else alert('No se pudo: ' + (e.message || e));
+    return null;
+  }
+}
+
+/* Un solo oyente para toda la tabla: las filas se vuelven a pintar enteras
+   en cada recarga, y poner un oyente por botón los dejaría colgando. */
+document.getElementById('gente').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-que]');
+  if (!btn) return;
+  const uid = btn.dataset.uid;
+  const p = GENTE.find(x => x.uid === uid);
+  if (!p) return;
+  const nombre = '@' + (p.usuario || uid);
+
+  if (btn.dataset.que === 'marca') {
+    const poner = !p.admin;
+    await preguntar({
+      titulo: poner ? 'Hacer administrador a ' + nombre : 'Quitarle la marca a ' + nombre,
+      texto: poner
+        ? 'Podrá entrar en este panel, borrar cuentas y mandar avisos a todo el mundo. Tendrá que salir de la app y volver a entrar para que le llegue.'
+        : 'Dejará de poder entrar en este panel en cuanto se le renueve el token.',
+      botonSi: poner ? 'Hacerle administrador' : 'Quitarle la marca',
+    });
+    await hacer({ accion: 'marcaAdmin', uid, poner }, null);
+    return;
+  }
+
+  if (btn.dataset.que === 'borrar') {
+    const esperado = p.usuario || uid;
+    const confirma = await preguntar({
+      titulo: 'Borrar la cuenta de ' + nombre,
+      texto: p.huerfana
+        ? 'Esta cuenta ya no está en Authentication; se borrará lo que le quedaba en la base. No se puede deshacer.'
+        : 'Se borra su cuenta, sus dibujos, sus amistades y su @usuario, que quedará libre. No se puede deshacer.',
+      esperado,
+      botonSi: 'Borrarla',
+    });
+    await hacer({ accion: 'borrarCuenta', uid, confirma }, null);
+  }
+});
+
+/* ── Avisar a todos ─────────────────────────────────────────────────── */
+document.getElementById('aviso-btn').addEventListener('click', async () => {
+  const titulo = document.getElementById('aviso-titulo').value.trim();
+  const cuerpo = document.getElementById('aviso-cuerpo').value.trim();
+  const estado = document.getElementById('aviso-estado');
+  if (!titulo || !cuerpo) { estado.textContent = 'Hacen falta las dos cosas.'; return; }
+  await preguntar({
+    titulo: 'Mandárselo a todos',
+    texto: 'Les va a llegar al teléfono: «' + titulo + ' — ' + cuerpo + '». '
+         + 'Un aviso mandado no se puede retirar.',
+    botonSi: 'Mandarlo',
+  });
+  const d = await hacer({ accion: 'avisarATodos', titulo, cuerpo }, estado);
+  if (d) {
+    document.getElementById('aviso-titulo').value = '';
+    document.getElementById('aviso-cuerpo').value = '';
+  }
+});
+
+/* ── El registro ────────────────────────────────────────────────────── */
+const COMO_SE_LLAMA = {
+  borrarCuenta: 'Borró una cuenta',
+  marcaAdmin: 'Cambió la marca',
+  borrarDibujo: 'Borró un dibujo',
+  avisarATodos: 'Avisó a todos',
+};
+function pintarRegistro(lista) {
+  const cont = document.getElementById('registro');
+  document.getElementById('n-registro').textContent = lista.length;
+  if (!lista.length) {
+    cont.innerHTML = '<div class="vacio">Todavía no se ha hecho nada desde aquí.</div>';
+    return;
+  }
+  /* Quién lo hizo sale como @usuario si está en la lista; si no, su uid. */
+  const quienEs = uid => {
+    const p = GENTE.find(x => x.uid === uid);
+    return p && p.usuario ? '@' + p.usuario : (uid || '—');
+  };
+  cont.innerHTML = '<div class="tabla-caja"><table class="registro"><tbody>'
+    + lista.map(r =>
+      '<tr><td class="cuando">' + _esc(hace(r.cuando)) + '</td>'
+      + '<td class="accion">' + _esc(COMO_SE_LLAMA[r.accion] || r.accion) + '</td>'
+      + '<td class="sobre">' + _esc(quienEs(r.quien)) + '</td>'
+      + '<td>' + _esc(r.resumen || '') + '</td></tr>').join('')
+    + '</tbody></table></div>';
 }
 
 document.getElementById('filtro').addEventListener('input', pintarGente);
 </script>
+</body>
+</html>

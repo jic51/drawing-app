@@ -29,8 +29,11 @@ const ADMIN  = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
 const REGLAS = fs.readFileSync(path.join(__dirname, 'firestore.rules'), 'utf8');
 
 /* ── 1. La puerta de la función ─────────────────────────────────────── */
+/* Solo `panelAdmin`. Lo que actúa es `panelAccion`, que empieza justo
+   después y se mira aparte más abajo: aquí lo que se comprueba es que el
+   que LEE no escriba nada. */
 const panel = FUNCS.slice(FUNCS.indexOf('exports.panelAdmin'),
-                          FUNCS.indexOf('exports.correoBienvenida'));
+                          FUNCS.indexOf('exports.panelAccion'));
 
 chk(panel.length > 100, 'la función del panel existe');
 chk(/request\.auth\.token\.admin !== true/.test(panel),
@@ -69,11 +72,24 @@ chk(/getIdTokenResult\(true\)/.test(ADMIN),
 /* Más estricto que mirar si existe la función: que NINGÚN campo de una
    persona entre en el HTML sin pasar por ella. Los nombres, los @usuario y
    los correos los escribe la gente. */
-/* Desde donde empieza a construirse el HTML. Antes de eso está el filtro,
-   que concatena los mismos campos para buscar en ellos y no los pinta. */
-const pintar = ADMIN.slice(ADMIN.indexOf('const filas = lista.map'));
-const crudos = (pintar.match(/\+ ?p\.[a-zA-Z]+/g) || [])
-  .filter(x => !/p\.(amigos|mando|sinAbrir|huerfana)/.test(x));
+/* Más estricto que mirar si la función existe: se buscan las LÍNEAS que
+   construyen HTML —las que llevan un `<` o un `>` dentro de comillas— y en
+   ellas no puede aparecer ningún campo de una persona que no vaya dentro
+   de `_esc(`. Así da igual dónde se escriba la tabla; lo que se vigila es
+   el sitio por el que el texto se convierte en etiquetas.
+
+   Se mira todo el guion del panel. Las líneas que solo manipulan texto
+   —filtrar, comparar, componer un nombre— no llevan `<` ni `>` y quedan
+   fuera por sí solas: ahí el texto nunca llega a ser HTML. */
+const pintar = ADMIN.slice(ADMIN.indexOf('let GENTE = []'));
+const crudos = pintar.split('\n')
+  .filter(l => /'[^']*[<>]/.test(l))                    /* línea que arma HTML */
+  .flatMap(l => (l.match(/\+ ?\(?[pr]\.[a-zA-Z]+/g) || [])
+    /* Los números los pone la propia página; nadie los escribe. */
+    .filter(x => !/\.(amigos|mando|sinAbrir|huerfana|admin|cuando)\b/.test(x))
+    /* Y lo que ya va dentro de `_esc(` está a salvo. */
+    .filter(x => !new RegExp('_esc\\([^)]*' + x.replace(/[+(.]/g, '\\$&')).test(l))
+    .map(x => l.trim().slice(0, 70) + '  →  ' + x));
 chk(/const _esc = /.test(ADMIN), 'la página tiene su función de escapar');
 chk(crudos.length === 0,
     'y ningún dato de una persona entra en el HTML sin pasar por ella', crudos);
@@ -118,6 +134,84 @@ chk(!/guardarPrivado\([^)]*admin|\badmin:\s*true/.test(APP),
 /* ── 5. Que no se cuelen los trazos en la respuesta ─────────────────── */
 chk(!/strokes/.test(panel),
     'la respuesta no lleva trazos: son cientos de KB por dibujo');
+
+/* ══════════════════════════════════════════════════════════════════════
+   EL PANEL QUE ACTÚA
+
+   Jose: «no tiene sentido que vea todo pero deba salir de ahí para hacer
+   cosas». Cuatro acciones que NO SE PUEDEN DESHACER, así que lo que esta
+   parte vigila no es que funcionen: es que no se puedan disparar solas.
+
+   Todo lo de aquí mira el SERVIDOR. Lo de la página lo mira
+   test-panel-acciones.js, abriéndola de verdad. Las dos cosas hacen falta:
+   una comprobación que solo viva en el navegador es un adorno, porque
+   basta con abrir la consola para saltársela.
+   ══════════════════════════════════════════════════════════════════════ */
+const accion = FUNCS.slice(FUNCS.indexOf('exports.panelAccion'),
+                           FUNCS.indexOf('exports.correoBienvenida'));
+
+console.log('\n— El panel que actúa —');
+chk(accion.length > 100, 'la función de las acciones existe');
+chk(/request\.auth\.token\.admin !== true/.test(accion),
+    'y también pide la marca de administrador');
+
+/* La marca, antes de nada. Si se comprobara después de empezar a borrar,
+   ya daría igual que la comprobara. */
+const iPuerta = accion.indexOf('permission-denied');
+const iPrimera = Math.min(...['getFirestore()', 'getAuth()']
+  .map(x => accion.indexOf(x)).filter(x => x > 0));
+chk(iPuerta > 0 && iPuerta < iPrimera,
+    'y lo hace ANTES de tocar la base o las cuentas', { puerta: iPuerta, primera: iPrimera });
+
+/* Lista blanca: lo que no está, no existe. Sin ella, cualquier cosa que
+   llegue en `accion` se convertiría en un nombre de función a llamar. */
+chk(/const ACCIONES = \['borrarCuenta', 'marcaAdmin', 'borrarDibujo', 'avisarATodos'\]/.test(FUNCS)
+    && /ACCIONES\.includes\(accion\)/.test(accion),
+    'solo deja hacer las cuatro de la lista, nada más');
+
+/* Lo que de verdad protege de un clic mal dado. */
+chk(/d\.confirma/.test(accion) && /no coincide|hay que escribir/i.test(accion),
+    'borrar una cuenta exige escribir su @usuario EN EL SERVIDOR');
+chk(/uid === quien/.test(accion),
+    'y nada de lo que te deje fuera a ti mismo');
+const borrar = accion.slice(accion.indexOf('async function accionBorrarCuenta'));
+chk(/No te puedes borrar a ti mismo/.test(borrar),
+    'no te puedes borrar a ti mismo');
+chk(/No te puedes quitar la marca a ti mismo/.test(accion),
+    'ni quitarte la marca');
+
+/* Borrar una cuenta tiene que llevarse TODO. Lo que se quede suelto no se
+   ve desde ningún sitio y sigue ocupando y cobrando. */
+for (const [q, qué] of [["'apodos'", 'el @usuario, que queda libre'],
+                        ["'sketches'", 'los dibujos'],
+                        ["'friendships'", 'las amistades'],
+                        ["'enviados'", 'los envíos'],
+                        ['recursiveDelete', 'el documento, con lo privado dentro']]) {
+  chk(borrar.includes(q), 'al borrar una cuenta se van ' + qué);
+}
+chk(/auth\/user-not-found/.test(borrar),
+    'y una cuenta que ya no está en Authentication no es un fallo: es la fila roja');
+
+/* La marca se cambia sin pisar lo demás. */
+chk(/Object\.assign\(\{\}, cuenta\.customClaims/.test(accion),
+    'cambiar la marca conserva las otras afirmaciones de la cuenta');
+
+/* El registro. */
+chk(/collection\('admin_log'\)\.add\(/.test(accion),
+    'cada acción queda apuntada en admin_log');
+chk(/match \/admin_log\/\{doc\} \{\s*allow read, write: if false;/.test(REGLAS),
+    'y admin_log está cerrado a todo el mundo desde el navegador, también a ti');
+
+/* El aviso a todos reutiliza quién tiene avisos puestos. Dos copias de eso
+   acaban diciendo cosas distintas sobre a quién avisar. */
+chk(/async function tokensDeTodos\(/.test(FUNCS),
+    'quién recibe avisos se decide en un solo sitio');
+/* Una definición y dos usos: el aviso diario y el del panel. */
+const usos = (FUNCS.match(/await tokensDeTodos\(db/g) || []).length;
+chk(usos === 2, 'y lo usan el aviso diario y el del panel', usos);
+chk(/avisoDiario === false/.test(FUNCS) &&
+    (FUNCS.match(/avisoDiario === false/g) || []).length === 1,
+    'quien lo apagó queda fuera de los dos, y eso se dice una sola vez');
 
 console.log(f ? `\n❌ ${f} fallo(s)` : '\n✅ el panel lo ve todo, y solo lo ve quien debe');
 process.exit(f ? 1 : 0);

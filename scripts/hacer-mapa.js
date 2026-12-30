@@ -147,7 +147,7 @@ ${(() => {
 | Archivo | Líneas | Qué es |
 |---|---|---|
 | \`index.html\` | ${landing.length.toLocaleString('es')} | La landing |
-| \`functions/index.js\` | ${fns.length.toLocaleString('es')} | Las 5 funciones de servidor |
+| \`functions/index.js\` | ${fns.length.toLocaleString('es')} | Las ${fns.filter(l => /^exports\.\w+\s*=/.test(l)).length} funciones de servidor |
 | \`firestore.rules\` | ${leer('firestore.rules').length.toLocaleString('es')} | Quién puede leer y escribir qué |
 | \`sw.js\` / \`app/sw.js\` | — | Los dos service workers (SW1: hay que unificarlos) |
 

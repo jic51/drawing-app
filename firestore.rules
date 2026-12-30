@@ -346,6 +346,21 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    /* ── EL REGISTRO DEL PANEL ───────────────────────────────────────
+       CAMBIO: nuevo. Cada vez que se borra una cuenta, se da o se quita la
+       marca, se borra un dibujo o se avisa a todos, queda apuntado aquí.
+
+       CERRADO A TODO EL MUNDO, administradores incluidos. Lo escribe la
+       función `panelAccion`, que va con permisos de servidor y no pasa por
+       estas reglas; y el panel lo LEE a través de `panelAdmin`, por el
+       mismo camino. Desde un navegador no se puede ni mirar ni tocar.
+
+       Un registro que el propio administrador pudiera borrar no serviría
+       de nada, y es justo lo único que esto protege. */
+    match /admin_log/{doc} {
+      allow read, write: if false;
+    }
+
     /* ── CORREOS DE LA LANDING ───────────────────────────────────────
        CAMBIO: antes permitía `update`, así que cualquiera podía sobrescribir
        la fila de un correo ajeno. Solo crear. La lista no se puede leer

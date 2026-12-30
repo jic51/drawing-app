@@ -33,7 +33,32 @@ menos código.
 
 ---
 
-## 🎛️ EL PANEL QUE ACTÚA — plan, sin empezar
+## ✅ HECHO — las cuatro acciones del panel
+
+Jose eligió empezar por las cuatro. Están, en `panelAccion`:
+
+| Acción | Lo que pide antes | Lo que hace |
+|---|---|---|
+| **Borrar una cuenta** | Escribir su `@usuario` (o su uid, si no tiene) | Authentication, su documento con lo privado dentro, sus apodos, sus dibujos, sus amistades y sus envíos |
+| **Dar y quitar la marca** | Confirmar | `setCustomUserClaims`, conservando las demás |
+| **Borrar un dibujo** | Confirmar | Desde la ficha del denunciado, donde ya se ve |
+| **Avisar a todos** | Confirmar, viendo el texto | FCM a quien tenga avisos puestos |
+
+Tres cosas que no se pueden saltar, **y están en el servidor**, no en la
+página: la marca de administrador antes de leer o tocar nada; el `@usuario`
+escrito a mano para borrar; y que no puedas borrarte ni quitarte la marca a
+ti mismo. Una comprobación que solo vive en el navegador es un adorno.
+
+Todo queda en `admin_log`, que escribe el servidor y **está cerrado a todo
+el mundo desde el navegador, administradores incluidos**. Un registro que el
+propio administrador pueda borrar no protege de nada.
+
+`scripts/hacer-admin.js` se queda: es la forma de volver a entrar si alguna
+vez te quedas fuera, y pide la clave de servicio.
+
+---
+
+## 🎛️ EL PANEL QUE ACTÚA — lo que queda
 
 Jose: «la idea del panel es tener y hacer todo desde ahí, no tiene sentido
 que vea todo pero deba salir de ahí para hacer cosas». Y pidió, además de
@@ -44,15 +69,13 @@ persona, y ver y editar la landing. Preguntó si se puede a ese nivel.
 **Se puede casi todo. Lo que marca la diferencia no es la dificultad, es
 que tres de estas cosas cambian lo que la app le promete a la gente.**
 
+Las cuatro primeras ya están hechas (arriba). Lo que sigue pendiente:
+
 ### Lo que es solo trabajo
 
 | Qué | Cómo | Tamaño |
 |---|---|---|
-| **Borrar una cuenta del todo** | Una función que borra Authentication, `users/{uid}`, `privado/datos`, sus `apodos`, sus `sketches` y sus amistades. Es lo único que arregla las filas rojas, que hoy no se pueden limpiar desde ningún sitio | M |
-| **Dar y quitar la marca** | `setCustomUserClaims` desde la función, lo mismo que hace `hacer-admin.js`. Se acaban el script y la clave de servicio | S |
-| **Borrar un dibujo denunciado** | Un botón en la ficha que ya existe. Hoy se ve en el panel y se borra en Firebase | S |
-| **Avisar a todos** | FCM a todos los tokens, en tandas de 500 (`sendEachForMulticast`). Ya está medio escrito en `avisoDiario` | S |
-| **Mandar correos** | Resend ya está conectado por `correoBienvenida`. Uno a una persona es trivial | S |
+| **Mandar correos** | Resend ya está conectado por `correoBienvenida`. Uno a una persona es trivial. A todos NO sin un enlace para darse de baja: un correo que no es transaccional lo necesita por ley, y sin él el dominio acaba en spam | S |
 | **Los errores** | `_errors` se escribe desde la app desde hace semanas y **nadie los ha mirado nunca**. Es la lista más barata de añadir y la que más dice | S |
 | **Ficha de una persona** | Lo de una fila, pero entero: sus amigos, sus últimos dibujos, cuándo entró | S |
 | **El embudo** | Cuántos se registran → cuántos mandan el primero → cuántos tienen un amigo. Dónde se cae la gente | M |

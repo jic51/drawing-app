@@ -481,6 +481,65 @@ async function mandarBienvenida(db, creador, nuevo, datosCreador) {
    POR DEFECTO ESTÁ ENCENDIDO (decisión de Jose). Quien lo apague en
    Ajustes pone `avisoDiario: false` y aquí se le salta. Ausente = sí.
    ══════════════════════════════════════════════════════ */
+/* TODOS LOS TOKENS, UNA SOLA VEZ CADA UNO.
+
+   Lo usan el aviso diario y el aviso que manda Jose desde el panel. Era el
+   mismo código escrito dos veces, y dos copias de esto acaban diciendo
+   cosas distintas sobre a quién avisar: justo lo que no puede pasar.
+
+   Quien apagó el aviso diario queda fuera de LOS DOS. No hay una segunda
+   preferencia para «avisos del dueño», así que apagarlo tiene que querer
+   decir apagarlo. El día que haga falta mandar algo urgente a todo el
+   mundo, eso será una preferencia nueva y una decisión aparte.
+
+   El token y la preferencia viven juntos en `users/{uid}/privado/datos`,
+   así que se piden de una vez con una consulta de grupo de colección. Y se
+   siguen mirando los documentos públicos mientras queden cuentas sin mudar;
+   el `Set` evita mandarle dos veces a quien esté en los dos sitios. */
+async function tokensDeTodos(db, contexto) {
+  const tokens = new Set();
+  const recoger = u => {
+    if (!u || u.avisoDiario === false) return;   /* lo apagó a propósito */
+    if (typeof u.fcmToken === 'string' && u.fcmToken.length > 20) tokens.add(u.fcmToken);
+  };
+  try {
+    const priv = await db.collectionGroup('privado').where('fcmToken', '!=', null).get();
+    priv.forEach(d => recoger(d.data()));
+  } catch (e) {
+    console.error(contexto + '/privado:', e.message);
+  }
+  try {
+    const snap = await db.collection('users').where('fcmToken', '!=', null).get();
+    snap.forEach(d => recoger(d.data()));
+  } catch (e) {
+    console.error(contexto + '/viejo:', e.message);
+  }
+  return [...tokens];
+}
+
+/* `sendEachForMulticast` admite 500 por tanda. Con 17 usuarios sobra, pero
+   el día que no sobre no quiero que falle en silencio. */
+async function mandarATodos(lista, datos, contexto) {
+  const TANDA = 500;
+  let enviados = 0, fallidos = 0;
+  for (let i = 0; i < lista.length; i += TANDA) {
+    const lote = lista.slice(i, i + TANDA);
+    try {
+      const r = await getMessaging().sendEachForMulticast({
+        tokens: lote,
+        data: datos,
+        webpush: { fcmOptions: { link: 'https://sketch-send.com/app/' } }
+      });
+      enviados += r.successCount;
+      fallidos += r.failureCount;
+    } catch (e) {
+      console.error(contexto + ' lote:', e.message);
+      fallidos += lote.length;
+    }
+  }
+  return { enviados, fallidos };
+}
+
 exports.avisoDiario = onSchedule(
   { schedule: '0 13 * * *', timeZone: 'Etc/UTC', region: 'us-central1' },
   async () => {
@@ -496,52 +555,15 @@ exports.avisoDiario = onSchedule(
        Y se siguen mirando los documentos públicos mientras queden cuentas
        sin mudar. El `Set` evita mandarle dos veces a quien esté en los dos
        sitios. */
-    const tokens = new Set();
-    const recoger = u => {
-      if (!u || u.avisoDiario === false) return;   /* lo apagó a propósito */
-      if (typeof u.fcmToken === 'string' && u.fcmToken.length > 20) tokens.add(u.fcmToken);
-    };
+    const tokens = await tokensDeTodos(db, 'avisoDiario');
+    if (!tokens.length) { console.log('avisoDiario: nadie a quien avisar'); return; }
 
-    try {
-      const priv = await db.collectionGroup('privado').where('fcmToken', '!=', null).get();
-      priv.forEach(d => recoger(d.data()));
-    } catch (e) {
-      console.error('avisoDiario/privado:', e.message);
-    }
-    try {
-      const snap = await db.collection('users').where('fcmToken', '!=', null).get();
-      snap.forEach(d => recoger(d.data()));
-    } catch (e) {
-      console.error('avisoDiario/viejo:', e.message);
-    }
-
-    if (!tokens.size) { console.log('avisoDiario: nadie a quien avisar'); return; }
-
-    /* `sendEachForMulticast` admite 500 por tanda. Con 17 usuarios sobra,
-       pero el día que no sobre no quiero que falle en silencio. */
-    const TANDA = 500;
-    const lista = [...tokens];
-    let enviados = 0, fallidos = 0;
-    for (let i = 0; i < lista.length; i += TANDA) {
-      const lote = lista.slice(i, i + TANDA);
-      try {
-        const r = await getMessaging().sendEachForMulticast({
-          tokens: lote,
-          data: {
-            title: 'Hay pregunta nueva ✏️',
-            body: '¿Qué dibujas hoy?',
-            tipo: 'diario'
-          },
-          webpush: { fcmOptions: { link: 'https://sketch-send.com/app/' } }
-        });
-        enviados += r.successCount;
-        fallidos += r.failureCount;
-      } catch (e) {
-        console.error('avisoDiario lote:', e.message);
-        fallidos += lote.length;
-      }
-    }
-    console.log('avisoDiario: ' + enviados + ' enviados, ' + fallidos + ' fallidos');
+    const r = await mandarATodos(tokens, {
+      title: 'Hay pregunta nueva ✏️',
+      body: '¿Qué dibujas hoy?',
+      tipo: 'diario'
+    }, 'avisoDiario');
+    console.log('avisoDiario: ' + r.enviados + ' enviados, ' + r.fallidos + ' fallidos');
 
     /* Y de paso, el recuento de la landing. Va aquí y no en su propia
        función programada por una razón tonta pero real: cada función
@@ -713,8 +735,229 @@ exports.panelAdmin = onCall({ region: 'us-central1' }, async (request) => {
       enviadosCompartidos: compartidos,
       administradores: marcados.size,
     },
+    registro: await leerRegistro(db),
   };
 });
+
+/* ══════════════════════════════════════════════════════
+   EL PANEL QUE ACTÚA
+   ────────────────────────────────────────────────────
+   Jose: «la idea del panel es tener y hacer todo desde ahí, no tiene
+   sentido que vea todo pero deba salir de ahí para hacer cosas».
+
+   Cuatro acciones, una sola función. Una por acción serían cuatro
+   despliegues, cuatro puertas que vigilar y cuatro sitios donde olvidarse
+   de comprobar la marca. Aquí la puerta es una y está arriba del todo.
+
+   TRES COSAS QUE NO SE PUEDEN SALTAR, y están aquí y no en la página
+   porque una comprobación que solo vive en el navegador es un adorno:
+
+     1. La marca de administrador, antes de leer o tocar nada.
+     2. Para borrar una cuenta hay que ESCRIBIR su @usuario. No es un
+        «¿seguro?»: hay que acertar el nombre de quien se va.
+     3. Nada de lo que te deje fuera a ti mismo. No te puedes borrar ni
+        quitarte la marca desde aquí; para eso está el script, que pide la
+        clave de servicio y da tiempo a pensarlo.
+
+   Y todo queda apuntado en `admin_log`, que solo escribe el servidor.
+   Un panel que borra cuentas sin dejar rastro es un panel en el que no se
+   puede confiar, ni siquiera cuando el único que entra eres tú.
+   ══════════════════════════════════════════════════════ */
+
+/* Lo que se puede hacer. Una lista blanca: lo que no está, no existe. */
+const ACCIONES = ['borrarCuenta', 'marcaAdmin', 'borrarDibujo', 'avisarATodos'];
+
+exports.panelAccion = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth || request.auth.token.admin !== true) {
+    throw new HttpsError('permission-denied', 'Esta función es solo para administradores.');
+  }
+
+  const quien = request.auth.uid;
+  const d = request.data || {};
+  const accion = String(d.accion || '');
+  if (!ACCIONES.includes(accion)) {
+    throw new HttpsError('invalid-argument', 'Acción desconocida: ' + accion);
+  }
+
+  const db = getFirestore();
+  let r;
+  if (accion === 'borrarCuenta')      r = await accionBorrarCuenta(db, quien, d);
+  else if (accion === 'marcaAdmin')   r = await accionMarcaAdmin(db, quien, d);
+  else if (accion === 'borrarDibujo') r = await accionBorrarDibujo(db, d);
+  else                                r = await accionAvisarATodos(db, d);
+
+  /* El apunte va DESPUÉS de hacerlo y nunca tumba la acción: si lo que se
+     borró ya no está, dejar el panel en error haría pensar que no se hizo. */
+  try {
+    await db.collection('admin_log').add({
+      quien, accion,
+      sobre: String(d.uid || d.id || ''),
+      resumen: r.resumen || '',
+      cuando: FieldValue.serverTimestamp(),
+    });
+  } catch (e) { console.error('admin_log:', e.message); }
+
+  return r;
+});
+
+/* Las últimas cosas que se hicieron. Se devuelve con el panel, para que
+   esté a la vista y no en una pestaña que nadie abre. */
+async function leerRegistro(db) {
+  try {
+    const snap = await db.collection('admin_log')
+      .orderBy('cuando', 'desc').limit(50).get();
+    return snap.docs.map(x => {
+      const v = x.data() || {};
+      return {
+        quien: v.quien || '', accion: v.accion || '',
+        sobre: v.sobre || '', resumen: v.resumen || '',
+        cuando: v.cuando && v.cuando.toMillis ? v.cuando.toMillis() : 0,
+      };
+    });
+  } catch (e) {
+    console.error('leerRegistro:', e.message);
+    return [];
+  }
+}
+
+/* Borrar documentos de una consulta, en tandas de 500, que es el tope de un
+   lote. `select()` sin campos trae solo las referencias: un dibujo pesa
+   cientos de kilobytes por los trazos, y aquí solo hace falta su nombre. */
+async function borrarConsulta(db, consulta) {
+  const snap = await consulta.select().get();
+  let n = 0;
+  for (let i = 0; i < snap.docs.length; i += 500) {
+    const lote = db.batch();
+    snap.docs.slice(i, i + 500).forEach(x => lote.delete(x.ref));
+    await lote.commit();
+    n += Math.min(500, snap.docs.length - i);
+  }
+  return n;
+}
+
+/* ── Borrar una cuenta, de verdad ───────────────────────────────────── */
+/* Es la única acción que arregla las filas rojas del panel: cuentas que ya
+   no están en Authentication pero siguen enteras en Firestore. Hasta ahora
+   no se podían limpiar desde ningún sitio. */
+async function accionBorrarCuenta(db, quien, d) {
+  const uid = String(d.uid || '');
+  if (!uid) throw new HttpsError('invalid-argument', 'Falta el uid.');
+  if (uid === quien) {
+    throw new HttpsError('failed-precondition',
+      'No te puedes borrar a ti mismo desde el panel.');
+  }
+
+  const doc = await db.collection('users').doc(uid).get();
+  const datos = doc.exists ? (doc.data() || {}) : {};
+  /* Con qué se confirma. Si la cuenta no tiene @usuario —las de antes de
+     que fuera obligatorio— vale el uid, que es lo único que la nombra. */
+  const esperado = datos.username || uid;
+  const escrito = String(d.confirma || '').trim().replace(/^@/, '');
+  if (escrito.toLowerCase() !== String(esperado).toLowerCase()) {
+    throw new HttpsError('failed-precondition',
+      'Para borrarla hay que escribir «' + esperado + '».');
+  }
+
+  /* Authentication primero: mientras exista, puede volver a entrar y
+     escribir. Si ya no está —la fila roja— no es un fallo. */
+  let authBorrada = false;
+  try { await getAuth().deleteUser(uid); authBorrada = true; }
+  catch (e) {
+    if (e.code !== 'auth/user-not-found') throw new HttpsError('internal', e.message);
+  }
+
+  const apodos = await borrarConsulta(db, db.collection('apodos').where('uid', '==', uid));
+  const mandados = await borrarConsulta(db, db.collection('sketches').where('from', '==', uid));
+  const recibidos = await borrarConsulta(db, db.collection('sketches').where('to', '==', uid));
+  const amistades = await borrarConsulta(db,
+    db.collection('friendships').where('users', 'array-contains', uid));
+  const enviados = await borrarConsulta(db, db.collection('enviados').where('de', '==', uid));
+
+  /* `recursiveDelete` se lleva también `users/{uid}/privado/*`, que es donde
+     vive el token y lo que se mudó en S1. Borrar solo el documento dejaría
+     la subcolección colgando, invisible y cobrando. */
+  try { await db.recursiveDelete(db.collection('users').doc(uid)); }
+  catch (e) { console.error('borrarCuenta/users:', e.message); }
+
+  const resumen = [
+    authBorrada ? 'cuenta' : 'ya no estaba en Authentication',
+    apodos + ' apodos', (mandados + recibidos) + ' dibujos',
+    amistades + ' amistades', enviados + ' enviados',
+  ].join(', ');
+  return { ok: true, resumen, usuario: esperado };
+}
+
+/* ── Dar y quitar la marca ──────────────────────────────────────────── */
+async function accionMarcaAdmin(db, quien, d) {
+  const uid = String(d.uid || '');
+  const poner = d.poner === true;
+  if (!uid) throw new HttpsError('invalid-argument', 'Falta el uid.');
+  if (uid === quien && !poner) {
+    throw new HttpsError('failed-precondition',
+      'No te puedes quitar la marca a ti mismo: te quedarías fuera del panel. '
+      + 'Usa scripts/hacer-admin.js, que pide la clave de servicio.');
+  }
+
+  let cuenta;
+  try { cuenta = await getAuth().getUser(uid); }
+  catch (e) { throw new HttpsError('not-found', 'Esa cuenta ya no existe en Authentication.'); }
+
+  /* Se parte de las que ya tiene: escribir `{admin:true}` a secas borraría
+     cualquier otra afirmación que la cuenta llevase. */
+  const marcas = Object.assign({}, cuenta.customClaims || {});
+  if (poner) marcas.admin = true; else delete marcas.admin;
+  await getAuth().setCustomUserClaims(uid, marcas);
+
+  return {
+    ok: true,
+    resumen: (poner ? 'marca puesta' : 'marca quitada'),
+    /* La marca viaja dentro del token, y el que esa persona tenga abierto
+       se emitió antes. Hasta que no salga y vuelva a entrar, las reglas
+       seguirán diciendo lo de antes. */
+    aviso: 'Tiene que salir de la app y volver a entrar para que le llegue.',
+  };
+}
+
+/* ── Borrar un dibujo denunciado ────────────────────────────────────── */
+async function accionBorrarDibujo(db, d) {
+  const id = String(d.id || '');
+  if (!id) throw new HttpsError('invalid-argument', 'Falta el id del dibujo.');
+  const ref = db.collection('sketches').doc(id);
+  const doc = await ref.get();
+  if (!doc.exists) {
+    /* Caducó solo, o ya lo borraron. No es un fallo: el resultado que se
+       quería —que no esté— ya se cumplió. */
+    return { ok: true, resumen: 'ya no estaba' };
+  }
+  await ref.delete();
+  return { ok: true, resumen: 'borrado' };
+}
+
+/* ── Avisar a todo el mundo ─────────────────────────────────────────── */
+async function accionAvisarATodos(db, d) {
+  const titulo = String(d.titulo || '').trim();
+  const cuerpo = String(d.cuerpo || '').trim();
+  if (!titulo || !cuerpo) {
+    throw new HttpsError('invalid-argument', 'Hacen falta título y texto.');
+  }
+  /* Los topes son los de una notificación que se lee de un vistazo en el
+     móvil. Más largo no se ve: se corta con puntos suspensivos. */
+  if (titulo.length > 60 || cuerpo.length > 160) {
+    throw new HttpsError('invalid-argument',
+      'El título cabe en 60 letras y el texto en 160.');
+  }
+
+  const tokens = await tokensDeTodos(db, 'avisarATodos');
+  if (!tokens.length) return { ok: true, resumen: 'no hay nadie con avisos puestos' };
+
+  const r = await mandarATodos(tokens, { title: titulo, body: cuerpo, tipo: 'aviso' },
+                               'avisarATodos');
+  return {
+    ok: true,
+    resumen: r.enviados + ' enviados, ' + r.fallidos + ' fallidos',
+    enviados: r.enviados, fallidos: r.fallidos,
+  };
+}
 
 /* ══════════════════════════════════════════════════════
    EL CORREO DE BIENVENIDA
