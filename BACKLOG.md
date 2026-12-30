@@ -33,6 +33,70 @@ menos código.
 
 ---
 
+## 🎛️ EL PANEL QUE ACTÚA — plan, sin empezar
+
+Jose: «la idea del panel es tener y hacer todo desde ahí, no tiene sentido
+que vea todo pero deba salir de ahí para hacer cosas». Y pidió, además de
+las cuatro acciones que eligió: mandar correos de parte de la app, ver los
+dibujos, ver actividad en tiempo real, encender y apagar funciones por
+persona, y ver y editar la landing. Preguntó si se puede a ese nivel.
+
+**Se puede casi todo. Lo que marca la diferencia no es la dificultad, es
+que tres de estas cosas cambian lo que la app le promete a la gente.**
+
+### Lo que es solo trabajo
+
+| Qué | Cómo | Tamaño |
+|---|---|---|
+| **Borrar una cuenta del todo** | Una función que borra Authentication, `users/{uid}`, `privado/datos`, sus `apodos`, sus `sketches` y sus amistades. Es lo único que arregla las filas rojas, que hoy no se pueden limpiar desde ningún sitio | M |
+| **Dar y quitar la marca** | `setCustomUserClaims` desde la función, lo mismo que hace `hacer-admin.js`. Se acaban el script y la clave de servicio | S |
+| **Borrar un dibujo denunciado** | Un botón en la ficha que ya existe. Hoy se ve en el panel y se borra en Firebase | S |
+| **Avisar a todos** | FCM a todos los tokens, en tandas de 500 (`sendEachForMulticast`). Ya está medio escrito en `avisoDiario` | S |
+| **Mandar correos** | Resend ya está conectado por `correoBienvenida`. Uno a una persona es trivial | S |
+| **Los errores** | `_errors` se escribe desde la app desde hace semanas y **nadie los ha mirado nunca**. Es la lista más barata de añadir y la que más dice | S |
+| **Ficha de una persona** | Lo de una fila, pero entero: sus amigos, sus últimos dibujos, cuándo entró | S |
+| **El embudo** | Cuántos se registran → cuántos mandan el primero → cuántos tienen un amigo. Dónde se cae la gente | M |
+| **Retención** | Cuántos vuelven al día siguiente y a la semana. El único número que dice si la app sirve | M |
+
+### Lo que hay que decidir antes de tocarlo
+
+**1. Ver los dibujos.** Técnicamente es media hora: el panel ya los lee
+para contarlos. Pero el visor de la app dice, con estas palabras: *«Este
+dibujo es privado. Solo lo pueden ver quien lo envió y quien lo recibió»*.
+Un panel que los abra convierte esa frase en mentira. Las salidas honradas:
+verlos **solo cuando alguien los denuncia** (que es lo que ya hace), o
+cambiar la frase y la política de privacidad. Lo segundo cuesta usuarios.
+
+**2. Actividad en tiempo real.** Sí se puede, con `onSnapshot` y una
+excepción para administradores en las reglas. Con 17 personas no cuesta
+nada. El problema es el mismo de arriba en versión suave: un hilo en vivo
+de «@x le mandó a @y» es vigilancia, aunque no se vean los dibujos. Si se
+hace, que sea con **contadores**, no con nombres.
+
+**3. Encender y apagar funciones por persona.** Esta es la más grande y la
+más útil: un documento `config/global` que la app lee al arrancar, más
+excepciones por `uid`. Da un interruptor de pánico (apagar los envíos si
+algo se rompe) y permite probar cosas con cuatro personas antes que con
+todas. Es lo que yo pondría primero de todo lo nuevo. Trabajo: L — hay que
+decidir **qué** se puede apagar, y la app tiene que aguantar que se apague.
+
+**4. Ver y editar la landing.** A medias, y conviene saber en qué mitad.
+- **El texto y los números**: sí, moviéndolos a Firestore y leyéndolos al
+  cargar la landing. Titular, subtítulo, el contador.
+- **El diseño**: no. La landing es un archivo del repositorio en GitHub
+  Pages. Editarla desde el panel sería meter un despliegue dentro de un
+  tablero, con un token de GitHub guardado en el servidor. Mucho riesgo
+  para algo que se hace mejor en el repositorio.
+
+### Lo que falta en todas ellas
+
+Una acción que borra o manda **no se puede deshacer**. Cada una necesita:
+confirmación escribiendo el `@usuario`, un registro de quién hizo qué y
+cuándo (`admin_log`), y que la función compruebe la marca **antes** de
+nada, como ya hace `panelAdmin`.
+
+---
+
 ## 📝 Anotado el 2026-12-30 (noche) — CINCO COSAS DE JOSE, SIN HACER
 
 ### 1. El numerito del icono siempre dice «1»
