@@ -135,6 +135,7 @@ function puedeAbrir(doc, uid) {
       cierraFuera: menu.hidden,
       cabe: rm.left >= 0 && rm.right <= innerWidth && rm.top >= 0,
       flechaAncho: Math.round(rf.width),
+      flechaAlto: Math.round(rf.height),
       expandido: fl.getAttribute('aria-expanded'),
     };
   });
@@ -144,7 +145,8 @@ function puedeAbrir(doc, uid) {
       'el menú empieza cerrado y la flecha lo abre', envio);
   chk(envio.cierraFuera, 'y tocar fuera lo cierra', envio);
   chk(envio.cabe, 'el menú cabe entero en pantalla', envio);
-  chk(envio.flechaAncho >= 34, 'la flecha es bastante ancha para el dedo', envio);
+  chk(envio.flechaAncho >= 34 && envio.flechaAlto >= 38,
+      'la flecha es bastante grande para el dedo en un teléfono', envio);
 
   chk(/async function enviar\(privado\)/.test(APP),
       'enviar recibe la privacidad como argumento');

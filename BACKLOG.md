@@ -33,6 +33,90 @@ menos código.
 
 ---
 
+## ✅ HECHO EL 2026-12-30 — un precipicio en la forma del lienzo
+
+Salió al subir seis píxeles los botones de enviar: en un teléfono de
+390×844 el lienzo pasó de 377×623 (cabía) a 378×672 (**se salía 42 px**).
+
+La causa no eran los seis píxeles. El cálculo decía:
+
+```js
+w = h * ratio;
+if (w > dispW) { w = dispW; h = w / RATIO_ALTO; }
+```
+
+Esa rama de rescate recalculaba el alto **sin mirar el alto disponible**,
+así que devolvía un lienzo más alto que su hueco. Y la condición que la
+disparaba, `w > dispW`, se evalúa justo cuando `w` sale de multiplicar y
+dividir por los mismos números: **la decidía un decimal de coma flotante**.
+Cualquier cambio de unos píxeles en cualquier parte de la franja podía
+cruzar la raya, en cualquier dirección.
+
+Ahora el ancho se recorta antes y el alto se saca de él con la misma
+proporción, así que ninguno de los dos puede pasarse y no hay dos ramas que
+puedan contradecirse. `test-canvas-ratio.js` lo cazó, en webkit.
+
+---
+
+## ✅ HECHO EL 2026-12-30 — el correo NO se guarda en Firestore
+
+Jose, viendo que a unas cuentas les faltaba el correo y a la suya también:
+«no me parece bien que perdamos datos importantes de los usuarios».
+
+**Tenía razón en el fondo, y el código estaba mal.** Al entrar hacía esto:
+
+```js
+guardarPrivado(uid, { email }).catch(daIgual(...));   // sin esperar
+if (d.email) updates.email = FieldValue.delete();      // y borra igual
+```
+
+Copiar y borrar en la misma pasada, sin comprobar que la copia llegó. Si
+la escritura al privado fallaba —sin red, un permiso, lo que sea—, el
+borrado salía de todos modos. **Así es como se pierden datos**, aunque en
+este caso no se perdió ninguno.
+
+**Pero la respuesta correcta no era copiar mejor: era no guardarlo.**
+Nadie lee el correo de Firestore. La app enseña el tuyo desde
+`auth.currentUser.email` y el correo de bienvenida lo pide a
+Authentication, que es donde vive de verdad y de donde no se puede perder.
+Tenerlo además en Firestore era una copia de más de un dato personal, en
+una app que va de privacidad.
+
+Ahora: la app **no escribe** el correo en ningún sitio y **no borra nada
+de refilón al entrar**. Las copias viejas que quedan en documentos
+públicos las quita `scripts/mudar-privados.js --limpiar`, que es
+explícito, lo corres tú y te dice qué tocó — y solo toca documentos cuyo
+privado ya existe.
+
+**Por qué unas cuentas lo tenían y otras no:** el código viejo lo borraba
+la primera vez que cada persona entraba después del despliegue. Las que no
+habían entrado aún lo conservaban. Nada se perdió: está en Authentication.
+
+---
+
+## 📝 Anotado el 2026-12-30 — LA CACHÉ DE PAGES ES POR URL
+
+Jose, dos veces seguidas: «no se actualiza», «no muestra el candado». Las
+dos veces el código estaba bien y publicado. La causa es la misma y conviene
+tenerla escrita porque se va a repetir:
+
+**GitHub Pages guarda cada URL por separado, unos 10 minutos.** No guarda
+«la app»: guarda `/app/`, `/app/?view=abc` y `/app/?x=1` como tres cosas
+distintas. Así que una dirección que abriste ANTES del despliegue te sigue
+dando la página vieja aunque otra dirección ya te dé la nueva.
+
+Por eso `?x=1` enseñaba el candado y `?view=noexiste` no: la segunda la
+había abierto antes.
+
+**Cómo comprobar de verdad si algo se publicó:** abrir la app con un
+parámetro que no hayas usado nunca, `?loquesea=1`. Esa dirección la red de
+GitHub no la ha visto, así que no puede darte nada viejo.
+
+El `sw.js` ya pide el HTML con `cache: 'no-store'`, así que esto **no** es
+el navegador ni el service worker: es la red de GitHub, por delante.
+
+---
+
 ## 📝 Anotado el 2026-12-30 — EL LOGO: UN SOLO ARCOÍRIS, NO DOS
 
 Jose: «el logo aún no me gusta, la animación del arcoíris debe ser una sola

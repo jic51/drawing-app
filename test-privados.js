@@ -205,13 +205,26 @@ const FALSO = `
   chk(!/collection\('users'\)\.where\('username','=='/.test(APP),
       'y ya no queda ninguna consulta que recorra `users` por @usuario');
 
-  /* 6 · El correo no puede volver al documento público ── */
-  chk(!/\.doc\(uid\)\.set\(\{[\s\S]{0,400}email: auth\.currentUser\.email/.test(APP),
-      'S1 · el alta de cuenta ya NO escribe el correo en el documento público');
-  chk(/guardarPrivado\(uid, \{ email: auth\.currentUser\.email/.test(APP),
-      'lo escribe en el privado');
-  chk(/updates\.email = firebase\.firestore\.FieldValue\.delete\(\)/.test(APP),
-      'y al entrar limpia el que hubiera quedado de antes');
+  /* 6 · El correo NO se guarda en Firestore, ni público ni privado ──
+     Jose, viendo que a su cuenta le faltaba: «no me parece bien que
+     perdamos datos importantes». El código de antes copiaba el correo al
+     privado sin esperar Y lo borraba del público en la misma pasada: si la
+     copia fallaba, el borrado salía igual. Pero la respuesta no es copiar
+     mejor, es no guardarlo: nadie lo lee de Firestore. */
+  chk(!/guardarPrivado\([^)]*\{ *email/.test(APP),
+      'el correo ya no se escribe en Firestore, ni siquiera en el privado');
+  chk(!/updates\.email = /.test(APP),
+      'y la app no borra nada de refilón al entrar');
+  chk(/auth\?\.currentUser\?\.email/.test(APP),
+      'la app enseña TU correo desde Authentication, que es donde vive');
+  chk(/getAuth\(\)\.getUser\(event\.params\.uid\)/.test(FUNCS),
+      'y el servidor lo pide ahí también: no se puede perder');
+
+  const SCRIPT = fs.readFileSync(path.join(__dirname, 'scripts/mudar-privados.js'), 'utf8');
+  chk(/if \(LIMPIAR && yaHay\.exists\)/.test(SCRIPT),
+      'la limpieza solo quita del público lo que YA está en el privado');
+  chk(/const A_QUITAR = CAMPOS\.concat\(\['email'\]\);/.test(SCRIPT),
+      'y las copias viejas del correo se quitan ahí, a mano y avisando');
 
   /* 7 · Borrar la cuenta se lleva TODO ── */
   chk(/refPrivado\(uid\)\.delete\(\)/.test(APP),

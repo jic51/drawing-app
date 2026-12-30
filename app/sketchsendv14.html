@@ -624,31 +624,36 @@
     .outbox-item .sello-privado { margin-top:2px; }
 
     .enviar-par { position:relative; display:flex; flex:none; }
-    .enviar-par .sbtn { border-radius:8px 0 0 8px; }
+    /* EL DEDO NECESITA MÁS SITIO QUE EL OJO.
+       Los botones de esta franja median 33 px de alto. En un teléfono eso
+       se falla: Jose no conseguía darle al candado de 32x32 que había aquí
+       antes. Probé estirar solo la zona de toque con un `::after`, y dentro
+       de un <button> no funciona —el navegador recorta lo que se sale—, así
+       que se agrandan de verdad. Tres píxeles arriba y abajo. */
+    .enviar-par .sbtn { border-radius:8px 0 0 8px; padding-block:9px; }
     .sbtn-flecha {
+      position:relative;
       border-radius:0 8px 8px 0; padding:6px 10px; font-size:.68rem;
       box-shadow:none; min-width:34px;
       border-left:1px solid rgba(255,255,255,0.28);
     }
+
     .sbtn-flecha[aria-expanded="true"] { transform:none; filter:brightness(1.15); }
+    /* No es un panel: es OTRO BOTÓN, del mismo azul, pegado encima del par.
+       Idea de Jose: «que parezca otro botón del mismo color, y el texto un
+       poco más pequeño debajo del nombre». Una caja grande y oscura encima
+       de dos botones pequeños parecía un aviso del sistema; así se lee
+       como lo que es, la otra forma de darle a enviar. */
     #enviar-menu {
-      position:absolute; bottom:calc(100% + 8px); right:0; z-index:40;
-      min-width:220px; max-width:min(300px, 86vw);
-      background:var(--surface); border:1px solid var(--border);
-      border-radius:12px; box-shadow:0 12px 34px rgba(0,0,0,0.45);
-      padding:6px; text-align:left;
+      position:absolute; bottom:calc(100% + 6px); right:0; z-index:40;
+      min-width:100%; width:max-content; max-width:min(260px, 80vw);
     }
-    .menu-op {
-      display:block; width:100%; text-align:left; border:0; background:transparent;
-      color:var(--text); font-family:var(--sans); font-size:.86rem; font-weight:600;
-      padding:9px 10px 2px; border-radius:8px; cursor:pointer;
+    .sbtn-privado {
+      width:100%; border-radius:8px; padding:7px 14px;
+      display:flex; flex-direction:column; align-items:flex-start;
+      gap:1px; line-height:1.2; text-align:left; white-space:nowrap;
     }
-    .menu-op:hover { background:var(--surface2); }
-    .menu-op:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-    .menu-sub {
-      font-size:.74rem; color:var(--muted); padding:0 10px 9px; line-height:1.4;
-      pointer-events:none;
-    }
+    .sbtn-sub { font-size:.64rem; font-weight:500; opacity:.82; }
 
     .fbtns {
       position:absolute; top:30px; left:30px; display:flex; gap:7px; z-index:10;
@@ -1901,8 +1906,10 @@
             <button class="sbtn sbtn-flecha" id="enviar-mas"
                     aria-haspopup="true" aria-expanded="false">▲</button>
             <div id="enviar-menu" hidden>
-              <button class="menu-op" id="enviar-privado-op"></button>
-              <div class="menu-sub" id="enviar-privado-sub"></div>
+              <button class="sbtn sbtn-privado" id="enviar-privado-op">
+                <span id="enviar-privado-tit"></span>
+                <span class="sbtn-sub" id="enviar-privado-sub"></span>
+              </button>
             </div>
           </div>
         </div>
@@ -2439,7 +2446,7 @@ const I18N = {
     inv_por_enlace: 'Crea una cuenta para tener tu enlace',
     save_enlace: '🔗 Copiar enlace',
     priv_enviar: '🔒 Enviar privado',
-    priv_sub: 'Solo quien lo reciba podrá verlo. No podrá sacar un enlace.',
+    priv_sub: 'sin enlace para compartir',
     priv_mas: 'Más formas de enviar',
     priv_hecho: '🔒 Enviado en privado',
     priv_etiqueta: 'Privado',
@@ -2692,7 +2699,7 @@ const I18N = {
     inv_por_enlace: 'Create an account to get your link',
     save_enlace: '🔗 Copy link',
     priv_enviar: '🔒 Send privately',
-    priv_sub: 'Only the person who gets it can see it. They cannot make a link.',
+    priv_sub: 'no link to share',
     priv_mas: 'More ways to send',
     priv_hecho: '🔒 Sent privately',
     priv_etiqueta: 'Private',
@@ -2915,7 +2922,7 @@ function applyLang() {
 
   // ── Header / app ──
   set('enviar-btn', 'send');
-  set('enviar-privado-op', 'priv_enviar');
+  set('enviar-privado-tit', 'priv_enviar');
   set('enviar-privado-sub', 'priv_sub');
   const _mas = document.getElementById('enviar-mas');
   if (_mas) _mas.title = t('priv_mas');
@@ -3889,8 +3896,9 @@ function mostrarPantallaUsername(nombre, fotoUrl) {
            todo el mundo. */
         lang: lang || 'en'
       });
-      /* El correo NO va en el documento que todo el mundo puede leer. */
-      await guardarPrivado(uid, { email: auth.currentUser.email || '' });
+      /* El correo no se guarda en Firestore: vive en Authentication, que
+         es de donde lo leen la app y el servidor. Ver el porqué arriba, en
+         el camino de entrar con una cuenta que ya existe. */
       /* Los contadores de la landing LOS ESCRIBE EL SERVIDOR (S8).
 
          Desde aquí no se tocan: la regla solo podía limitar QUÉ campos se
@@ -4262,14 +4270,29 @@ if (firebaseReady && auth) {
         mostrarPantallaUsername(nombre, user.photoURL);
       } else {
         const d = doc.data();
-        /* I19+I20: guardar email y migrar campos faltantes */
         const updates = {};
-        /* El correo ya no vive aquí. Se guarda en el privado, y de paso se
-           limpia del documento público si venía de antes. */
-        if (user.email) {
-          guardarPrivado(user.uid, { email: user.email }).catch(daIgual('correoPrivado'));
-          if (d.email) updates.email = firebase.firestore.FieldValue.delete();
-        }
+        /* EL CORREO NO SE GUARDA. NI AQUÍ NI EN EL PRIVADO.
+
+           Jose, viendo que a su cuenta le faltaba: «no me parece bien que
+           perdamos datos importantes de los usuarios».
+
+           Tenía razón en el fondo, y el código de antes estaba mal: copiaba
+           el correo al privado SIN ESPERAR y en la misma pasada lo borraba
+           del documento público. Si la copia fallaba —sin red, un permiso,
+           lo que sea—, el borrado salía igual. Copiar y borrar a la vez,
+           sin comprobar que la copia llegó, es como se pierden datos.
+
+           Pero la respuesta correcta no es copiarlo mejor: es no guardarlo.
+           Nadie lo lee de Firestore. La app enseña el tuyo desde
+           `auth.currentUser.email` y el correo de bienvenida lo pide a
+           Authentication, que es donde vive de verdad y de donde no se
+           puede perder. Tenerlo además en Firestore era una copia de más
+           de un dato personal, en una app que va de privacidad.
+
+           Las copias viejas que queden en documentos públicos las quita
+           `scripts/mudar-privados.js --limpiar`, que es explícito, lo
+           corres tú y te dice qué tocó. Nada se borra de refilón al
+           entrar. */
         if (!d.shortCode) updates.shortCode = generarShortCode();
         if (user.photoURL && !d.photoURL) updates.photoURL = user.photoURL;
         if (!d.uid) updates.uid = user.uid;
@@ -4581,11 +4604,27 @@ function setupCanvas() {
   const dispW = r.width - pad, dispH = r.height - pad;
 
   /* Se parte de la altura disponible y se ensancha hasta donde quepa, sin
-     pasar del tope. Si ni siquiera cabe el estrecho, manda el ancho. */
-  let w, h = dispH;
+     pasar del tope.
+
+     ANTES ESTO TENÍA UN PRECIPICIO. Decía:
+
+         w = h * ratio;
+         if (w > dispW) { w = dispW; h = w / RATIO_ALTO; }
+
+     y esa rama de rescate recalculaba el ALTO sin mirar el alto
+     disponible, así que devolvía un lienzo más alto que su hueco. Peor: la
+     condición que la disparaba es `w > dispW` justo cuando `w` sale de
+     multiplicar y dividir por los mismos números, o sea que la decidía un
+     decimal de coma flotante. En un teléfono de 390x844 bastó con subir
+     seis píxeles los botones de enviar para cruzar la raya: el lienzo
+     pasaba de 377x623 (cabía) a 378x672 (se salía 42 px).
+
+     Ahora el ancho se recorta ANTES y el alto se saca de él con la misma
+     proporción, así que ninguno de los dos puede pasarse, y no hay rama
+     que pueda contradecir a la otra. */
   const ratio = Math.max(RATIO_ALTO, Math.min(RATIO_ANCHO, dispW / dispH));
-  w = h * ratio;
-  if (w > dispW) { w = dispW; h = w / RATIO_ALTO; }
+  const w = Math.min(dispW, dispH * ratio);
+  const h = w / ratio;
 
   const cw = Math.floor(w), ch = Math.floor(h);
   cv.style.width  = cw + 'px';

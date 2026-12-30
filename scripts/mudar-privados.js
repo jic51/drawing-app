@@ -64,7 +64,12 @@ if (!admin) {
   process.exit(1);
 }
 
-const CAMPOS = ['email', 'fcmToken', 'fcmUpdatedAt', 'bloqueados', 'avisoDiario'];
+/* Lo que se muda al privado. `email` NO está: no se guarda en Firestore,
+   vive en Authentication, que es de donde lo leen la app y el servidor.
+   Pero sí hay que QUITARLO de los documentos públicos donde quedó de
+   antes, y eso lo hace --limpiar. */
+const CAMPOS  = ['fcmToken', 'fcmUpdatedAt', 'bloqueados', 'avisoDiario'];
+const A_QUITAR = CAMPOS.concat(['email']);
 
 (async () => {
   admin.initializeApp({ credential: admin.credential.cert(require(path.resolve(CLAVE))) });
@@ -121,9 +126,13 @@ const CAMPOS = ['email', 'fcmToken', 'fcmUpdatedAt', 'bloqueados', 'avisoDiario'
     }
 
     /* ── 3. La limpieza, solo si se pide ── */
+    /* Solo si su privado EXISTE: nunca se quita nada de un sitio sin que
+       esté ya en el otro. El correo es la excepción y por eso se quita
+       igual — no se guarda en Firestore a propósito, está en
+       Authentication, que es de donde se lee. */
     if (LIMPIAR && yaHay.exists) {
       const fuera = {};
-      for (const c of CAMPOS) if (d[c] !== undefined) fuera[c] = admin.firestore.FieldValue.delete();
+      for (const c of A_QUITAR) if (d[c] !== undefined) fuera[c] = admin.firestore.FieldValue.delete();
       if (Object.keys(fuera).length) {
         console.log(`  ${quien}: se quitan del público  {${Object.keys(fuera).join(', ')}}`);
         if (HAZLO) await doc.ref.update(fuera);
