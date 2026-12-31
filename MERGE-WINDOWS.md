@@ -189,61 +189,58 @@ borrar la caché.
 
 ---
 
-## Paso 9 — Qué mirar para saber que cambió
+## Paso 9 — Las funciones (esto NO lo sube el merge)
 
-- [ ] **Bandeja → pestaña «Enviados»**: ahora enseña **solo** lo enviado. Antes
-      salían las dos listas pegadas una debajo de otra en las dos pestañas.
-- [ ] **Abre un enlace `?view=` en el ordenador**: el texto a la izquierda,
-      pegado al dibujo, y el dibujo ocupando casi todo el alto.
-- [ ] **Un solo logo** en el enlace: el de arriba. Dentro del dibujo ya no hay.
-- [ ] **Toca «Send your own drawing»**: una sola página, y **atrás te
-      devuelve el dibujo**.
-
----
-
-# Las funciones — aparte, y esto sigue pendiente
-
-El merge sube la web, **no** las funciones del servidor. Hay dos sin
-desplegar: `avisoDiario` (el recordatorio diario) y `correoBienvenida`.
-
-🔴 **Pero `firebase deploy --only functions` a secas FALLA** mientras no
-montes lo de Resend. Pasó el 2026-12-02:
-
-```
-Error: ... Secret Manager API has not been used in project
-sketchsend-d1976 before or it is disabled.
-```
-
-`correoBienvenida` declara la clave de Resend como secreto, y el despliegue
-se para en seco si el secreto no existe — llevándose por delante al aviso
-diario, que no tiene nada que ver con el correo.
-
-**Para subir todo MENOS el correo** (es lo que quieres hoy):
-
-```powershell
-firebase deploy --only functions:avisoDiario,functions:sendSketchNotification,functions:notifySketchViewed,functions:emparejarConCreador
-```
-
-**Qué debe salir:** `avisoDiario` como `Successful create operation`, y las
-otras tres como `Successful update operation`.
-
-Cuando algún día montes el correo (`CORREO.md`, unos 20 minutos), entonces
-sí:
+El merge publica la web. Las funciones del servidor van aparte, y esta vez
+hacen falta: **el panel no funciona sin ellas**.
 
 ```powershell
 firebase deploy --only functions
 ```
 
+**Qué debe salir:** `panelAdmin` y `panelAccion` como
+`Successful create operation` —son nuevas—, y el resto como `update` o
+`Skipped`. Si no cambiaron, Firebase se las salta: es normal y es bueno.
+
+Al final deben ser **9 funciones**.
+
+> Ya no hace falta la lista larga de `--only functions:esta,esa,laotra`. Eso
+> era de cuando el secreto de Resend no existía y el despliegue se paraba en
+> seco llevándose por delante a las demás. El correo ya está montado.
+>
 > Si `firebase` no existe:
 > ```powershell
 > npm install -g firebase-tools
 > firebase login
 > ```
->
-> Y para el correo hace falta encender además el **Secret Manager** de
-> Google, que viene apagado. Está en `CORREO.md`.
 
-Los pasos largos con todas las comprobaciones están en `DEPLOY-WINDOWS.md`.
+---
+
+## Paso 10 — Las reglas
+
+```powershell
+firebase deploy --only firestore:rules
+```
+
+**Qué debe salir:** `firestore: released rules firestore.rules to
+cloud.firestore`.
+
+Sin esto, el registro del panel (`admin_log`) se queda sin declarar.
+
+---
+
+## Paso 11 — Qué mirar
+
+La lista de qué revisar en cada cambio va en el mensaje del chat, no aquí:
+cambia en cada sesión y una lista vieja en un archivo engaña más que no
+tener ninguna.
+
+Lo que SÍ es siempre igual:
+
+- [ ] **sketch-send.com/app** en el móvil, recargar. No hace falta borrar
+      caché, pero GitHub guarda cada dirección unos 10 minutos: si ves lo de
+      antes, prueba `sketch-send.com/app/?x=1`.
+- [ ] **sketch-send.com/admin.html** en el ordenador.
 
 ---
 
